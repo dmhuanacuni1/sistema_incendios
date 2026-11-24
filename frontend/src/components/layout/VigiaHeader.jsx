@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import Icono from "./IconosVigia";
+import CampanaNotificaciones from "../brigadas/CampanaNotificaciones";
 import { useVigia } from "../../context/VigiaContext";
 import NotificationBell from "./NotificationBell";
 
@@ -53,6 +54,7 @@ export default function VigiaHeader({ pathname, usuario }) {
 
       <div className="vg-header-derecha">
         <NotificationBell />
+        {usuario?.rol === "BOMBERO" && <CampanaNotificaciones />}
         {enRecursos && (
           <label className="vg-buscar">
             <Icono nombre="buscar" tamano={18} />
