@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Campo from "../../components/common/Campo";
 import AppLayout from "../../components/layout/AppLayout";
+import MapaUbicacion from "../../components/common/MapaUbicacion";
 import { useVigia } from "../../context/VigiaContext";
 import {
   comprimirImagen,
@@ -10,12 +11,30 @@ import {
 } from "../../components/recursos/comprimirImagen";
 import { FOTO_ESTACION_PREDETERMINADA } from "../../components/recursos/fotoEstacion";
 import * as estacionesService from "../../services/estacionesService";
+import * as usuariosService from "../../services/usuariosService";
+import * as brigadasService from "../../services/brigadasService";
 
-const VACIO = { nombre: "", direccion: "", telefono: "", foto_url: "" };
+const VACIO = {
+  nombre: "",
+  direccion: "",
+  telefono: "",
+  telefono2: "",
+  telefono3: "",
+  responsable: "",
+  sector: "",
+  latitud: "",
+  longitud: "",
+  id_operador: "",
+  id_bombero: "",
+  id_brigada: "",
+  foto_url: "",
+};
 
 export default function FrmRegEstacion() {
   const { cargarEstaciones } = useVigia();
   const [form, setForm] = useState(VACIO);
+  const [usuarios, setUsuarios] = useState([]);
+  const [brigadas, setBrigadas] = useState([]);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -23,8 +42,27 @@ export default function FrmRegEstacion() {
   const [errorFoto, setErrorFoto] = useState("");
   const inputFoto = useRef(null);
 
+  useEffect(() => {
+    let activo = true;
+    Promise.all([
+      usuariosService.listar().catch(() => []),
+      brigadasService.listar().catch(() => []),
+    ]).then(([listaUsuarios, listaBrigadas]) => {
+      if (!activo) return;
+      setUsuarios(Array.isArray(listaUsuarios) ? listaUsuarios : []);
+      setBrigadas(Array.isArray(listaBrigadas) ? listaBrigadas : []);
+    });
+    return () => {
+      activo = false;
+    };
+  }, []);
+
   function cambiar(event) {
     setForm((actual) => ({ ...actual, [event.target.name]: event.target.value }));
+  }
+
+  function seleccionarCoordenadas(latitud, longitud) {
+    setForm((actual) => ({ ...actual, latitud: String(latitud), longitud: String(longitud) }));
   }
 
   async function elegirFoto(event) {
@@ -67,18 +105,30 @@ export default function FrmRegEstacion() {
     if (inputFoto.current) inputFoto.current.value = "";
   }
 
+  function perfil(rol) {
+    return usuarios.filter((usuario) => usuario.rol === rol);
+  }
+
   async function registrar(event) {
     event.preventDefault();
     setError("");
     setMensaje("");
     setGuardando(true);
     try {
-      const conFoto = Boolean(form.foto_url);
-      const respuesta = await estacionesService.crear(form);
+      const { id_brigada, ...datosEstacion } = form;
+      if (!datosEstacion.latitud || !datosEstacion.longitud) {
+        delete datosEstacion.latitud;
+        delete datosEstacion.longitud;
+      }
+      const respuesta = await estacionesService.crear(datosEstacion);
+      const idEstacion = respuesta.estacion?.id_estacion;
+      if (id_brigada && idEstacion) {
+        await brigadasService.editar(Number(id_brigada), { id_estacion: idEstacion });
+      }
       setMensaje(
-        `${respuesta.mensaje || "Estación registrada correctamente"}${
-          conFoto ? " La foto quedó guardada en la base de datos." : ""
-        } La lista de estaciones ya se actualizó.`
+        `${respuesta.mensaje || "Estación registrada correctamente"}. ${
+          id_brigada ? "Brigada asignada y " : ""
+        }la lista de estaciones ya se actualizó.`
       );
       setForm(VACIO);
       await cargarEstaciones();
@@ -97,8 +147,8 @@ export default function FrmRegEstacion() {
       <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
         <h1>Registrar estación</h1>
         <p className="bajada">
-          La tabla física no tiene código: la estación se identifica por nombre y dirección.
-          El administrador se toma automáticamente de tu sesión y la foto se guarda en la base de datos junto con la estación.
+          El nombre no se puede repetir. Registra hasta tres teléfonos, quién está a cargo,
+          la ubicación exacta en el mapa y el personal y la brigada asignados.
         </p>
         {error && <p className="aviso">{error}</p>}
         {mensaje && <p className="ok">{mensaje}</p>}
@@ -138,21 +188,19 @@ export default function FrmRegEstacion() {
             <Campo
               id="est-nombre"
               name="nombre"
-              etiqueta="Nombre"
+              etiqueta="Nombre (único)"
               value={form.nombre}
               onChange={cambiar}
               maxLength={100}
               required
             />
             <Campo
-              id="est-telefono"
-              name="telefono"
-              etiqueta="Teléfono"
-              value={form.telefono}
+              id="est-responsable"
+              name="responsable"
+              etiqueta="Responsable de la estación"
+              value={form.responsable}
               onChange={cambiar}
-              maxLength={20}
-              placeholder="Ej. 4421111"
-              required
+              maxLength={100}
             />
           </div>
           <Campo
@@ -164,6 +212,104 @@ export default function FrmRegEstacion() {
             maxLength={255}
             required
           />
+          <div className="rejilla rejilla-tres">
+            <Campo
+              id="est-telefono"
+              name="telefono"
+              etiqueta="Teléfono 1"
+              value={form.telefono}
+              onChange={cambiar}
+              maxLength={20}
+              placeholder="Ej. 4421111"
+              required
+            />
+            <Campo
+              id="est-telefono2"
+              name="telefono2"
+              etiqueta="Teléfono 2"
+              value={form.telefono2}
+              onChange={cambiar}
+              maxLength={20}
+            />
+            <Campo
+              id="est-telefono3"
+              name="telefono3"
+              etiqueta="Teléfono 3"
+              value={form.telefono3}
+              onChange={cambiar}
+              maxLength={20}
+            />
+          </div>
+
+          <div className="rejilla">
+            <Campo
+              id="est-sector"
+              name="sector"
+              etiqueta="Sector"
+              value={form.sector}
+              onChange={cambiar}
+              maxLength={100}
+              placeholder="Ej. Sector Norte"
+            />
+            <Campo
+              id="est-latitud"
+              name="latitud"
+              etiqueta="Latitud"
+              value={form.latitud}
+              onChange={cambiar}
+              placeholder="-17.4200"
+            />
+            <Campo
+              id="est-longitud"
+              name="longitud"
+              etiqueta="Longitud"
+              value={form.longitud}
+              onChange={cambiar}
+              placeholder="-66.1500"
+            />
+          </div>
+          <MapaUbicacion
+            latitud={form.latitud}
+            longitud={form.longitud}
+            onSeleccionar={seleccionarCoordenadas}
+          />
+
+          <div className="rejilla rejilla-tres">
+            <label className="campo" htmlFor="est-operador">
+              <span>Operador asignado</span>
+              <select id="est-operador" name="id_operador" value={form.id_operador} onChange={cambiar}>
+                <option value="">Sin asignar</option>
+                {perfil("OPERADOR").map((usuario) => (
+                  <option key={usuario.persona?.id_persona} value={usuario.persona?.id_persona}>
+                    {usuario.persona?.nombres} {usuario.persona?.apellidos}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="campo" htmlFor="est-bombero">
+              <span>Bombero a cargo</span>
+              <select id="est-bombero" name="id_bombero" value={form.id_bombero} onChange={cambiar}>
+                <option value="">Sin asignar</option>
+                {perfil("BOMBERO").map((usuario) => (
+                  <option key={usuario.persona?.id_persona} value={usuario.persona?.id_persona}>
+                    {usuario.persona?.nombres} {usuario.persona?.apellidos}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="campo" htmlFor="est-brigada">
+              <span>Brigada de la estación</span>
+              <select id="est-brigada" name="id_brigada" value={form.id_brigada} onChange={cambiar}>
+                <option value="">Sin asignar</option>
+                {brigadas.map((brigada) => (
+                  <option key={brigada.id_brigada} value={brigada.id_brigada}>
+                    {brigada.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
           <div className="acciones-form">
             <button className="boton boton-oscuro" type="submit" disabled={guardando}>
               {guardando ? "Guardando…" : "Registrar estación"}

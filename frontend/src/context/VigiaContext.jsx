@@ -30,7 +30,9 @@ export function VigiaProvider({ children }) {
     setCargandoEstaciones(true);
     setErrorEstaciones("");
     try {
-      const lista = await estacionesService.consultar();
+      // Se cargan también las bajas para poder gestionarlas desde la ficha;
+      // el listado principal y la consulta deciden si las ocultan.
+      const lista = await estacionesService.consultar("", true);
       setEstaciones(Array.isArray(lista) ? lista : []);
     } catch (err) {
       setErrorEstaciones(err.message || "No se pudieron cargar las estaciones.");
@@ -55,12 +57,12 @@ export function VigiaProvider({ children }) {
     }
   }
 
-  async function cambiarEstadoEstacion(idEstacion, estado, motivoBaja = "") {
+  async function cambiarEstadoEstacion(idEstacion, estado, datosBaja = "") {
     try {
       const respuesta = await estacionesService.cambiarEstadoEstacion(
         idEstacion,
         estado,
-        motivoBaja
+        datosBaja
       );
       await cargarEstaciones();
       return { ok: true, mensaje: respuesta.mensaje || "Estado actualizado" };

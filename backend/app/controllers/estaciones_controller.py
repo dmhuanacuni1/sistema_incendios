@@ -56,7 +56,7 @@ def ctrlCURegistrarEstacion():
 def ctrlActualizarEstacion(id_estacion):
     """Edita datos, foto y/o estado (baja lógica) de una estación."""
     try:
-        estacion = estaciones_service.actualizar_estacion(id_estacion, _datos())
+        estacion = estaciones_service.actualizar_estacion(id_estacion, _datos(), g.usuario)
     except ErrorModulo as exc:
         return _error(exc)
     mensaje = (
@@ -64,15 +64,70 @@ def ctrlActualizarEstacion(id_estacion):
         if estacion.estado == "DE_BAJA"
         else "Estación actualizada correctamente"
     )
+    return jsonify({"mensaje": mensaje, "estacion": estacion_a_dict(estacion)})
+
+
+def ctrlMoverSector(id_estacion):
+    try:
+        estacion = estaciones_service.mover_sector(id_estacion, _datos(), g.usuario)
+    except ErrorModulo as exc:
+        return _error(exc)
     return jsonify(
-        {"mensaje": mensaje, "estacion": estacion_a_dict(estacion)}
+        {
+            "mensaje": "Estación movida de sector y justificada",
+            "estacion": estacion_a_dict(estacion),
+        }
     )
 
 
 def ctrlCUConsultar():
-    """CU-04: estaciones con unidades y recursos; filtro ?estado=Disponible."""
+    """CU-04: estaciones con unidades y recursos vigentes.
+
+    `?incluir_bajas=1` muestra también estaciones y registros inactivos.
+    """
     try:
-        datos = estaciones_service.consultar(request.args.get("estado"))
+        datos = estaciones_service.consultar(
+            request.args.get("estado"),
+            incluir_bajas=str(request.args.get("incluir_bajas", "")).lower()
+            in ("1", "true", "si"),
+        )
     except ErrorModulo as exc:
         return _error(exc)
     return jsonify(datos)
+
+
+def ctrlEstacionesCercanas(id_estacion):
+    try:
+        return jsonify(estaciones_service.estaciones_cercanas(id_estacion))
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlIncidentesAtendidos(id_estacion):
+    try:
+        return jsonify(estaciones_service.incidentes_atendidos(id_estacion))
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlRegistrarAtencion(id_estacion):
+    try:
+        datos = estaciones_service.registrar_atencion(id_estacion, _datos())
+    except ErrorModulo as exc:
+        return _error(exc)
+    return jsonify({"mensaje": "Atención registrada", "incidentes": datos}), 201
+
+
+def ctrlRegistrarLlamada(id_estacion):
+    try:
+        llamada = estaciones_service.registrar_llamada(id_estacion, _datos(), g.usuario)
+    except ErrorModulo as exc:
+        return _error(exc)
+    return jsonify({"mensaje": "Llamada registrada", "llamada": llamada}), 201
+
+
+def ctrlListarLlamadas(id_estacion):
+    try:
+        return jsonify(estaciones_service.listar_llamadas(id_estacion))
+    except ErrorModulo as exc:
+        return _error(exc)

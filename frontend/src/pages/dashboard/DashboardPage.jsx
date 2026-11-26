@@ -8,6 +8,8 @@ import { useOperacion } from "../../context/OperacionContext";
 import { avisosService, incidentesService } from "../../services/incidentesService";
 import * as brigadasService from "../../services/brigadasService";
 import { listarZonas } from "../../services/zonasService";
+import * as estacionesService from "../../services/estacionesService";
+import MapaUbicacion from "../../components/common/MapaUbicacion";
 import "../../styles/dashboard.css";
 
 const ESTADOS_INCIDENTE = {
@@ -74,6 +76,16 @@ function coordsDe(registro) {
   const coords = registro?.coordenadas;
   if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return null;
   return coords;
+}
+
+function distanciaKm(lat1, lng1, lat2, lng2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 function sinCosto(detalle) {
@@ -213,6 +225,9 @@ export default function DashboardPage() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [datos, setDatos] = useState({});
+  const [estacionesMapa, setEstacionesMapa] = useState([]);
+  const [ubicacion, setUbicacion] = useState(null);
+  const [errorUbicacion, setErrorUbicacion] = useState("");
 
   const rol = usuario?.rol;
   const esAdmin = rol === "ADMINISTRADOR";
@@ -318,6 +333,40 @@ export default function DashboardPage() {
       vivo = false;
     };
   }, [esAdmin, esOperador, esBombero, esCiudadano, refresco]);
+
+  // Las estaciones con coordenadas se muestran en el mapa del panel. Las bajas
+  // se ocultan: el prefijo /consultar ya las excluye por defecto.
+  useEffect(() => {
+    let vivo = true;
+    estacionesService
+      .consultar()
+      .then((lista) => {
+        if (vivo) setEstacionesMapa(Array.isArray(lista) ? lista : []);
+      })
+      .catch(() => {
+        if (vivo) setEstacionesMapa([]);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [refresco]);
+
+  function localizarUsuario() {
+    setErrorUbicacion("");
+    if (!navigator.geolocation) {
+      setErrorUbicacion("Este navegador no permite obtener tu ubicación.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (posicion) =>
+        setUbicacion({
+          lat: Number(posicion.coords.latitude.toFixed(6)),
+          lng: Number(posicion.coords.longitude.toFixed(6)),
+        }),
+      () => setErrorUbicacion("No se pudo obtener la ubicación. Revisa los permisos del navegador."),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  }
 
   const incidente = useMemo(() => {
     if (datos.expediente?.incidente) return datos.expediente.incidente;
@@ -433,6 +482,41 @@ export default function DashboardPage() {
     (z) => ["ALTO", "EXTREMO"].includes(z.nivel_riesgo) || z.estado === "Alerta Emitida"
   );
   const ultimoAviso = (datos.avisos || [])[0] || null;
+
+  const estacionesConCoords = estacionesMapa.filter(
+    (estacion) =>
+      estacion.latitud != null &&
+      estacion.longitud != null &&
+      Number.isFinite(Number(estacion.latitud)) &&
+      Number.isFinite(Number(estacion.longitud))
+  );
+  const marcadoresEstaciones = estacionesConCoords.map((estacion) => ({
+    lat: Number(estacion.latitud),
+    lng: Number(estacion.longitud),
+    etiqueta: `${estacion.nombre}${estacion.direccion ? ` · ${estacion.direccion}` : ""}`,
+    nombre: estacion.nombre,
+    direccion: estacion.direccion,
+  }));
+  const centroMapa = ubicacion
+    ? [ubicacion.lat, ubicacion.lng]
+    : estacionesConCoords.length
+      ? [Number(estacionesConCoords[0].latitud), Number(estacionesConCoords[0].longitud)]
+      : [-17.36, -66.16];
+  const estacionesCercanas = (
+    ubicacion
+      ? estacionesConCoords
+          .map((estacion) => ({
+            ...estacion,
+            distancia_km: distanciaKm(
+              ubicacion.lat,
+              ubicacion.lng,
+              Number(estacion.latitud),
+              Number(estacion.longitud)
+            ),
+          }))
+          .sort((a, b) => a.distancia_km - b.distancia_km)
+      : estacionesConCoords
+  ).slice(0, 3);
 
   return (
     <AppLayout ancha suelta>
@@ -583,6 +667,57 @@ export default function DashboardPage() {
                 </div>
               </section>
             )}
+
+            <Seccion
+              titulo="Mapa de estaciones"
+              descripcion={
+                esCiudadano
+                  ? "Ubicación del usuario y estaciones activas registradas."
+                  : "Tu ubicación actual, las estaciones activas y las más cercanas."
+              }
+            >
+              <div className="dash-mapa-acciones">
+                <button type="button" className="vg-boton-secundario" onClick={localizarUsuario}>
+                  <Icono nombre="ubicacion" tamano={16} /> Usar mi ubicación
+                </button>
+                {errorUbicacion && <span className="aviso">{errorUbicacion}</span>}
+                {!errorUbicacion && ubicacion && (
+                  <span className="ok">
+                    Ubicación: {ubicacion.lat.toFixed(4)}, {ubicacion.lng.toFixed(4)}
+                  </span>
+                )}
+                {estacionesConCoords.length === 0 && (
+                  <span className="dash-vacio">
+                    Las estaciones todavía no tienen coordenadas registradas.
+                  </span>
+                )}
+              </div>
+              <MapaUbicacion
+                marcadores={marcadoresEstaciones}
+                ubicacion={ubicacion}
+                centro={centroMapa}
+                seleccionable={false}
+                altura={320}
+              />
+              {estacionesCercanas.length > 0 && (
+                <ul className="dash-lista dash-mapa-lista">
+                  {estacionesCercanas.map((estacion) => (
+                    <li className="dash-lista-item" key={estacion.id_estacion}>
+                      <span className="dash-lista-icono"><Icono nombre="estacion" tamano={17} /></span>
+                      <div>
+                        <strong>{estacion.nombre}</strong>
+                        <small>{estacion.direccion || "Dirección sin registrar"}</small>
+                      </div>
+                      {estacion.distancia_km != null && (
+                        <span className="dash-chip dash-chip-normal">
+                          {estacion.distancia_km.toFixed(1)} km
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Seccion>
 
             <div className="dash-kpis">
               {kpis.map((kpi) => <Kpi key={kpi.etiqueta} {...kpi} />)}

@@ -1,0 +1,179 @@
+/* Revisión de recursos y estaciones: mapas, bajas, reportes y flujo de alertas.
+   Bloque aditivo; no altera las reglas existentes de global.css. */
+
+.mapa-ubicacion {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--vg-borde, #e5e5e5);
+  border-radius: 16px;
+  background: var(--vg-input, #efefef);
+}
+.mapa-ubicacion-lienzo {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+.mapa-ubicacion-ayuda {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 500;
+  margin: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--vg-texto, #1a1a1a);
+  font-size: 0.68rem;
+  font-weight: 600;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+}
+.vg-marcador { background: transparent; border: 0; }
+
+.tabla-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tabla-acciones .boton {
+  width: auto;
+  white-space: nowrap;
+}
+
+.me-seccion {
+  padding-top: 16px;
+  border-top: 1px solid var(--vg-borde, #e5e5e5);
+}
+.me-seccion:first-of-type { padding-top: 0; border-top: 0; }
+.me-form-baja {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+/* Reporte de bajas. */
+.reporte-filtros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 18px 0;
+}
+.reporte-filtros .acciones-form {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.reporte-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.reporte-resumen > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border: 1px solid var(--vg-borde, #e5e5e5);
+  border-radius: 13px;
+  background: var(--vg-fondo, #f7f7f7);
+}
+.reporte-resumen small {
+  font-size: 0.66rem;
+  color: var(--vg-texto-suave, #6e6e6e);
+}
+.reporte-resumen strong {
+  font-size: 1.1rem;
+  color: var(--vg-ciruela, #331e29);
+}
+
+/* Historial de alertas y flujo. */
+.alertas-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.alerta-tipo {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.alerta-roja { background: #fbeceb; color: #b42318; }
+.alerta-amarilla { background: #fff0de; color: #9a5b10; }
+.alerta-verde { background: #e7f6ec; color: #216e3c; }
+.modal-flujo { width: min(620px, 100%); }
+.modal-flujo .dash-hero-cabecera { margin-bottom: 16px; }
+.flujo-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 190px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--vg-borde, #e5e5e5);
+  border-radius: 13px;
+}
+.flujo-grupo legend {
+  padding: 0 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--vg-ciruela, #331e29);
+}
+.flujo-opcion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.flujo-opcion input { accent-color: var(--vg-fuego, #d95d1e); }
+.flujo-opcion span { min-width: 0; overflow-wrap: anywhere; }
+
+/* Mapa del panel principal. */
+.dash-mapa-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.dash-mapa-acciones .ok,
+.dash-mapa-acciones .aviso,
+.dash-mapa-acciones .dash-vacio { margin: 0; font-size: 0.76rem; }
+.dash-mapa-lista { margin-top: 12px; }
+
+@media (max-width: 900px) {
+  .reporte-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .alertas-cabecera { flex-direction: column; }
+  .me-edicion-campos { grid-template-columns: 1fr; }
+  .reporte-filtros { grid-template-columns: 1fr; }
+  .mapa-ubicacion { border-radius: 12px; }
+  .vg-modal-estacion,
+  .modal-flujo { width: 100%; max-height: 94vh; }
+  .modal-fondo { padding: 8px; }
+  .me-cuerpo { padding: 16px; gap: 14px; }
+  .me-cabecera { padding: 16px; }
+  .me-foto { height: 120px; }
+  .me-foto-etiqueta { left: 16px; }
+  .me-fila { flex-wrap: wrap; }
+  .me-fila-datos { flex-basis: 100%; }
+  .me-acciones-admin { justify-content: flex-start; }
+  .tabla-acciones { flex-direction: column; align-items: stretch; }
+  .tabla-acciones .boton { width: 100%; }
+}
+
+@media (max-width: 480px) {
+  .reporte-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flujo-grupo { max-height: 150px; }
+  .me-edicion-foto img { width: 88px; height: 66px; }
+}

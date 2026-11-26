@@ -30,6 +30,7 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
   const inicial = nombre.trim().charAt(0).toUpperCase() || "V";
   const enDashboard = pathname === "/dashboard";
   const enRecursos = pathname.startsWith("/recursos");
+  const enReportes = pathname.startsWith("/reportes");
   const enBrigadas = pathname.startsWith("/brigadas");
   const enZonas = pathname.startsWith("/zonas-riesgo");
   const enIncidentes =
@@ -138,6 +139,21 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                   <span className="vg-nav-numero">1</span>
                   <Icono nombre="estacion" tamano={18} />
                   <span className="vg-nav-texto">Recursos y Estaciones</span>
+                </Link>
+              </li>
+            )}
+            {(rol === "ADMINISTRADOR" || rol === "OPERADOR") && (
+              <li>
+                <Link
+                  to="/reportes/bajas"
+                  className={`vg-nav-enlace${enReportes ? " activo" : ""}`}
+                  onClick={() => setSidebarAbierto(false)}
+                  title={colapsado ? "Reporte de bajas" : undefined}
+                  aria-current={enReportes ? "page" : undefined}
+                >
+                  <span className="vg-nav-numero">R</span>
+                  <Icono nombre="historial" tamano={18} />
+                  <span className="vg-nav-texto">Reporte de bajas</span>
                 </Link>
               </li>
             )}

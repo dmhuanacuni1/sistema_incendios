@@ -13,6 +13,8 @@ const VACIO = {
   nombre: "",
   tipo_recurso: "equipo",
   cantidad: "",
+  descripcion: "",
+  unidad_medida: "",
 };
 const TIPOS_RECURSO = ["equipo", "herramienta", "insumo"];
 
@@ -34,11 +36,19 @@ export default function FrmRegUnidadRecurso() {
       .listar()
       .then((lista) => {
         if (!activo) return;
-        setEstaciones(lista);
-        const preferida = lista.find(
+        const activas = lista.filter(
+          (estacion) => (estacion.estado || "ACTIVA") === "ACTIVA"
+        );
+        setEstaciones(activas);
+        const preferida = activas.find(
           (estacion) => String(estacion.id_estacion) === idEstacionParam
         );
-        const elegida = preferida || lista[0];
+        if (idEstacionParam && !preferida) {
+          setError(
+            "La estación indicada está dada de baja. Elige una estación activa para registrar."
+          );
+        }
+        const elegida = preferida || activas[0];
         if (elegida) {
           setForm((actual) => ({ ...actual, id_estacion: String(elegida.id_estacion) }));
         }
@@ -71,6 +81,8 @@ export default function FrmRegUnidadRecurso() {
     const datos = {
       categoria,
       id_estacion: Number(form.id_estacion),
+      descripcion: form.descripcion,
+      unidad_medida: form.unidad_medida,
       ...(categoria === "UNIDAD"
         ? {
             codigo: form.codigo,
@@ -101,6 +113,8 @@ export default function FrmRegUnidadRecurso() {
         capacidad: "",
         nombre: "",
         cantidad: "",
+        descripcion: "",
+        unidad_medida: "",
       }));
     } catch (err) {
       // Ante un error de validación se conservan todos los datos escritos.
@@ -239,6 +253,30 @@ export default function FrmRegUnidadRecurso() {
                   />
                 </>
               )}
+
+              <div className="rejilla">
+                <Campo
+                  id="reg-unidad-medida"
+                  name="unidad_medida"
+                  etiqueta="Unidad de medida"
+                  value={form.unidad_medida}
+                  onChange={cambiar}
+                  maxLength={30}
+                  placeholder="Ej. litros, kg, unidades, personas"
+                />
+                <label className="campo" htmlFor="reg-descripcion">
+                  <span>Descripción</span>
+                  <textarea
+                    id="reg-descripcion"
+                    name="descripcion"
+                    rows={3}
+                    maxLength={500}
+                    value={form.descripcion}
+                    onChange={cambiar}
+                    placeholder="Detalles del estado, uso o características"
+                  />
+                </label>
+              </div>
 
               <div className="acciones-form">
                 <button className="boton boton-oscuro" type="submit" disabled={guardando}>

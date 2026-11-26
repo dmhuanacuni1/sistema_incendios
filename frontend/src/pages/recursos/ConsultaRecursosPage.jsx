@@ -1,59 +1,100 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import AppLayout from "../../components/layout/AppLayout";
 import ModalCambioEstado, {
   etiquetaEstado,
 } from "../../components/recursos/ModalCambioEstado";
+import ModalEditarRegistro from "../../components/recursos/ModalEditarRegistro";
+import ModalReasignar from "../../components/recursos/ModalReasignar";
 import ImagenEstacion from "../../components/recursos/ImagenEstacion";
+import { useAuth } from "../../hooks/useAuth";
 import * as estacionesService from "../../services/estacionesService";
+
+const FILTROS = [
+  ["TODOS", "Todos"],
+  ["DISPONIBLES", "Solo disponibles"],
+  ["INACTIVOS", "Activo / inactivo"],
+];
+
+function fechaLegible(valor) {
+  if (!valor) return "—";
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? valor : fecha.toLocaleDateString();
+}
 
 export default function ConsultaRecursosPage() {
   const { state } = useLocation();
+  const { usuario } = useAuth();
+  const esAdmin = usuario?.rol === "ADMINISTRADOR";
+  const puedeReasignar = ["ADMINISTRADOR", "OPERADOR"].includes(usuario?.rol);
   const [filtro, setFiltro] = useState(
-    state?.filtro === "DISPONIBLE" ? "DISPONIBLE" : "TODOS"
+    state?.filtro === "DISPONIBLE" ? "DISPONIBLES" : "TODOS"
   );
   const [estaciones, setEstaciones] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [editor, setEditor] = useState(null);
+  const [editando, setEditando] = useState(null);
+  const [reasignando, setReasignando] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
-  useEffect(() => {
-    let activo = true;
+  async function cargar() {
     setCargando(true);
-    estacionesService
-      .consultar(filtro === "DISPONIBLE" ? "Disponible" : "")
-      .then((lista) => {
-        if (activo) setEstaciones(lista);
-      })
-      .catch((err) => {
-        if (activo) setError(err.message);
-      })
-      .finally(() => {
-        if (activo) setCargando(false);
-      });
-    return () => {
-      activo = false;
-    };
-  }, [filtro]);
+    try {
+      // `incluir_bajas=1` es necesario para ofrecer el filtro activo/inactivo.
+      const lista = await estacionesService.consultar("", true);
+      setEstaciones(Array.isArray(lista) ? lista : []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCargando(false);
+    }
+  }
 
-  async function guardarEstado(item, estado, motivo) {
+  useEffect(() => {
+    cargar();
+  }, []);
+
+  const visibles = useMemo(() => {
+    if (filtro === "TODOS") return estaciones;
+    return estaciones
+      .map((estacion) => {
+        const registros = [...estacion.unidades, ...estacion.recursos].filter((item) => {
+          if (filtro === "INACTIVOS") {
+            return item.dada_de_baja || estacion.estado === "DE_BAJA";
+          }
+          return item.estado === "DISPONIBLE" && !item.dada_de_baja;
+        });
+        return { ...estacion, registros };
+      })
+      .filter((estacion) => estacion.registros.length > 0 || filtro === "INACTIVOS");
+  }, [estaciones, filtro]);
+
+  function tipo(item) {
+    return item.categoria.toLowerCase();
+  }
+
+  async function recargar(mensajeExito) {
+    setMensaje(mensajeExito);
+    setError("");
+    await cargar();
+  }
+
+  async function guardarEstado(item, estado, motivo, opcionesBaja = {}) {
     setError("");
     setMensaje("");
     setGuardando(true);
     try {
       const respuesta = await estacionesService.cambiarEstado(
-        item.categoria.toLowerCase(),
+        tipo(item),
         item.id,
         estado,
-        motivo
+        motivo,
+        opcionesBaja
       );
-      setMensaje(`${respuesta.mensaje} · ${item.identificador}`);
       setEditor(null);
-      setEstaciones(
-        await estacionesService.consultar(filtro === "DISPONIBLE" ? "Disponible" : "")
-      );
+      await recargar(`${respuesta.mensaje} · ${item.identificador}`);
     } catch (err) {
       // El modal sigue abierto y conserva lo escrito para permitir reintentar.
       setError(err.message);
@@ -62,13 +103,65 @@ export default function ConsultaRecursosPage() {
     }
   }
 
+  async function guardarEdicion(item, datos) {
+    setGuardando(true);
+    setError("");
+    try {
+      const respuesta = await estacionesService.editarUnidadRecurso(tipo(item), item.id, datos);
+      setEditando(null);
+      await recargar(`${respuesta.mensaje} · ${item.identificador}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function guardarReasignacion(item, datos) {
+    setGuardando(true);
+    setError("");
+    try {
+      const respuesta = await estacionesService.reasignar(tipo(item), item.id, datos);
+      setReasignando(null);
+      await recargar(
+        `${respuesta.mensaje} → ${respuesta.registro.estacion || "estación destino"}${
+          respuesta.registro.distancia_km != null
+            ? ` (${respuesta.registro.distancia_km} km)`
+            : ""
+        }`
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function reactivar(item) {
+    if (!window.confirm(`¿Reactivar ${item.identificador}? Volverá a estado Disponible.`)) return;
+    setGuardando(true);
+    setError("");
+    try {
+      const respuesta = await estacionesService.reactivar(tipo(item), item.id);
+      await recargar(`${respuesta.mensaje} · ${item.identificador}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const estacionesActivas = estaciones.filter(
+    (estacion) => (estacion.estado || "ACTIVA") === "ACTIVA"
+  );
+
   return (
     <AppLayout ancha suelta>
       <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
         <h1>Consultar recursos y estaciones</h1>
         <p className="bajada">
-          Unidades y recursos agrupados por estación. El filtro rápido usa el parámetro
-          <code> ?estado=Disponible</code> del endpoint.
+          Unidades y recursos agrupados por estación. Puedes editarlos, darlos de baja con
+          justificativo, reactivarlos o reasignarlos a una estación cercana.
         </p>
 
         {state?.enfocar === "estado" && (
@@ -78,19 +171,18 @@ export default function ConsultaRecursosPage() {
         )}
 
         <div className="filtros">
-          <button
-            type="button"
-            className={`boton ${filtro === "TODOS" ? "boton-oscuro" : ""}`}
-            onClick={() => setFiltro("TODOS")}
-          >
-            Todos
-          </button>
-          <button
-            type="button"
-            className={`boton ${filtro === "DISPONIBLE" ? "boton-oscuro" : ""}`}
-            onClick={() => setFiltro("DISPONIBLE")}
-          >
-            Solo disponibles
+          {FILTROS.map(([valor, etiqueta]) => (
+            <button
+              type="button"
+              key={valor}
+              className={`boton ${filtro === valor ? "boton-oscuro" : ""}`}
+              onClick={() => setFiltro(valor)}
+            >
+              {etiqueta}
+            </button>
+          ))}
+          <button type="button" className="boton" onClick={cargar} disabled={cargando}>
+            Actualizar
           </button>
         </div>
 
@@ -105,8 +197,12 @@ export default function ConsultaRecursosPage() {
         )}
 
         {!cargando &&
-          estaciones.map((estacion) => {
-            const registros = [...estacion.unidades, ...estacion.recursos];
+          visibles.map((estacion) => {
+            const registros = estacion.registros || [
+              ...estacion.unidades,
+              ...estacion.recursos,
+            ];
+            const deBaja = estacion.estado === "DE_BAJA";
             return (
               <article className="recurso-estacion" key={estacion.id_estacion}>
                 <div className="recurso-estacion-cabecera">
@@ -116,10 +212,24 @@ export default function ConsultaRecursosPage() {
                     loading="lazy"
                   />
                   <div>
-                    <h2>{estacion.nombre}</h2>
+                    <h2>
+                      {estacion.nombre}{" "}
+                      {deBaja && <span className="re-badge-baja">De baja</span>}
+                    </h2>
                     <p className="bajada">
-                      {estacion.direccion} · Teléfono: {estacion.telefono || "—"}
+                      {estacion.direccion} · Teléfonos: {(estacion.telefonos || []).join(" / ") || "—"}
+                      {estacion.responsable ? ` · Responsable: ${estacion.responsable}` : ""}
+                      {estacion.sector ? ` · ${estacion.sector}` : ""}
                     </p>
+                    {deBaja && (
+                      <p className="aviso">
+                        Baja {estacion.tipo_baja || "sin tipo"}: {estacion.justificativo_baja || estacion.motivo_baja || "sin justificativo"}
+                        {estacion.fecha_baja ? ` · desde ${fechaLegible(estacion.fecha_baja)}` : ""}
+                        {estacion.fecha_reactivacion
+                          ? ` · reactivación prevista ${fechaLegible(estacion.fecha_reactivacion)}`
+                          : ""}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="tabla-wrap">
@@ -130,18 +240,21 @@ export default function ConsultaRecursosPage() {
                         <th>Código / Nombre</th>
                         <th>Tipo</th>
                         <th>Capacidad / Cantidad</th>
+                        <th>Descripción / Medida</th>
                         <th>Estado</th>
-                        <th>Motivo</th>
+                        <th>Baja / Justificativo</th>
                         <th></th>
                       </tr>
                     </thead>
                     <tbody>
                       {registros.length === 0 && (
                         <tr>
-                          <td className="tabla-vacia" colSpan={7}>
-                            {filtro === "DISPONIBLE"
+                          <td className="tabla-vacia" colSpan={8}>
+                            {filtro === "DISPONIBLES"
                               ? "No hay registros disponibles en esta estación."
-                              : "Esta estación todavía no tiene unidades ni recursos."}
+                              : filtro === "INACTIVOS"
+                                ? "No hay registros de baja en esta estación."
+                                : "Esta estación todavía no tiene unidades ni recursos."}
                           </td>
                         </tr>
                       )}
@@ -152,17 +265,64 @@ export default function ConsultaRecursosPage() {
                           <td data-etiqueta="Tipo">{item.tipo}</td>
                           <td data-etiqueta="Capacidad / Cantidad">
                             {item.capacidad ?? item.cantidad}
+                            {item.unidad_medida ? ` ${item.unidad_medida}` : ""}
                           </td>
-                          <td data-etiqueta="Estado">{etiquetaEstado(item.estado)}</td>
-                          <td data-etiqueta="Motivo">{item.motivo_estado || "—"}</td>
+                          <td data-etiqueta="Descripción">
+                            {item.descripcion || "—"}
+                          </td>
+                          <td data-etiqueta="Estado">{etiquetaEstado(item.estado, item)}</td>
+                          <td data-etiqueta="Baja">
+                            {item.dada_de_baja ? (
+                              <>
+                                {item.tipo_baja || "TEMPORAL"} · {item.justificativo_baja || item.motivo_estado || "—"}
+                                {item.fecha_reactivacion
+                                  ? ` · hasta ${fechaLegible(item.fecha_reactivacion)}`
+                                  : ""}
+                              </>
+                            ) : (
+                              item.motivo_estado || "—"
+                            )}
+                          </td>
                           <td>
-                            <button
-                              type="button"
-                              className="boton boton-oscuro"
-                              onClick={() => setEditor(item)}
-                            >
-                              Cambiar estado
-                            </button>
+                            <div className="tabla-acciones">
+                              <button
+                                type="button"
+                                className="boton boton-oscuro"
+                                onClick={() => setEditor(item)}
+                              >
+                                Cambiar estado
+                              </button>
+                              {esAdmin && (
+                                <button
+                                  type="button"
+                                  className="boton"
+                                  onClick={() => setEditando(item)}
+                                >
+                                  Editar
+                                </button>
+                              )}
+                              {item.dada_de_baja && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="boton"
+                                    onClick={() => reactivar(item)}
+                                    disabled={guardando}
+                                  >
+                                    Reactivar
+                                  </button>
+                                  {puedeReasignar && (
+                                    <button
+                                      type="button"
+                                      className="boton"
+                                      onClick={() => setReasignando(item)}
+                                    >
+                                      Reasignar
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -180,6 +340,23 @@ export default function ConsultaRecursosPage() {
           guardando={guardando}
           onCancelar={() => setEditor(null)}
           onGuardar={guardarEstado}
+        />
+      )}
+      {editando && (
+        <ModalEditarRegistro
+          item={editando}
+          estaciones={estacionesActivas}
+          guardando={guardando}
+          onCancelar={() => setEditando(null)}
+          onGuardar={guardarEdicion}
+        />
+      )}
+      {reasignando && (
+        <ModalReasignar
+          item={reasignando}
+          guardando={guardando}
+          onCancelar={() => setReasignando(null)}
+          onGuardar={guardarReasignacion}
         />
       )}
     </AppLayout>
