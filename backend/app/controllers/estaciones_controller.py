@@ -64,7 +64,11 @@ def ctrlActualizarEstacion(id_estacion):
         if estacion.estado == "DE_BAJA"
         else "Estación actualizada correctamente"
     )
-    return jsonify({"mensaje": mensaje, "estacion": estacion_a_dict(estacion)})
+    respuesta = {"mensaje": mensaje, "estacion": estacion_a_dict(estacion)}
+    reasignacion = getattr(estacion, "_reasignacion_automatica", None)
+    if reasignacion:
+        respuesta["reasignacion_automatica"] = reasignacion
+    return jsonify(respuesta)
 
 
 def ctrlMoverSector(id_estacion):

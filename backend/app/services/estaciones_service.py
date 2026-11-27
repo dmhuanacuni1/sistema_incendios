@@ -294,6 +294,11 @@ def crear_estacion(data, administrador):
     telefono3 = _telefono(data, "telefono3", obligatorio=False)
     responsable = _texto_opcional(data, "responsable", "Responsable", 100)
     latitud, longitud = _coordenadas(data)
+    if latitud is None or longitud is None:
+        raise ErrorModulo(
+            "Coordenadas: marca la ubicación exacta de la estación en el mapa",
+            "latitud",
+        )
     sector = _texto_opcional(data, "sector", "Sector", 100)
     foto_url = _foto(data)
     _validar_nombre_unico(nombre)
@@ -485,6 +490,11 @@ def actualizar_estacion(id_estacion, datos, usuario=None):
         db.session.rollback()
         raise ErrorModulo("No se pudo actualizar la estación. Intenta de nuevo", codigo=500)
 
+    if estado == "DE_BAJA":
+        estacion._reasignacion_automatica = reasignar_atenciones_por_capacidad(
+            id_estacion, extras.get("justificativo_baja") or cambios.get("motivo_baja")
+        )
+
     if "foto_url" in cambios:
         estacion.tiene_foto = bool(cambios["foto_url"])
     else:
@@ -584,8 +594,6 @@ def consultar(estado=None, incluir_bajas=False):
     consulta_recursos = Recurso.query.filter(
         or_(Recurso.id_estacion.in_(ids), Recurso.id_estacion.is_(None))
     )
-    unidades_baja = esquema_compat.ids_con_baja("unidades", ids) if ids else set()
-    recursos_baja = esquema_compat.ids_con_baja("recursos", ids) if ids else set()
     if filtro:
         if filtro in ESTADOS_UNIDAD:
             consulta_unidades = consulta_unidades.filter_by(estado=filtro)
@@ -600,6 +608,14 @@ def consultar(estado=None, incluir_bajas=False):
     lista_recursos = consulta_recursos.order_by(Recurso.nombre).all()
     esquema_compat.cargar_extras(Unidad, lista_unidades)
     esquema_compat.cargar_extras(Recurso, lista_recursos)
+    # El filtro de bajas debe usar los IDs de unidades/recursos consultados,
+    # no los IDs de estación (incluye también los registros "Sin asignar").
+    unidades_baja = esquema_compat.ids_con_baja(
+        "unidades", [unidad.id_unidad for unidad in lista_unidades]
+    )
+    recursos_baja = esquema_compat.ids_con_baja(
+        "recursos", [recurso.id_recurso for recurso in lista_recursos]
+    )
     for unidad in lista_unidades:
         if not incluir_bajas and unidad.id_unidad in unidades_baja:
             continue
@@ -667,16 +683,9 @@ def estaciones_cercanas(id_estacion):
         .all()
     )
     esquema_compat.cargar_extras(Estacion, candidatas)
-    ids_candidatas = [estacion.id_estacion for estacion in candidatas]
-    unidades_baja = esquema_compat.ids_con_baja("unidades", ids_candidatas)
     resultado = []
     for estacion in candidatas:
-        disponibles = 0
-        for unidad in Unidad.query.filter_by(
-            id_estacion=estacion.id_estacion, estado="DISPONIBLE"
-        ).all():
-            if unidad.id_unidad not in unidades_baja:
-                disponibles += 1
+        disponibles = unidades_disponibles_en(estacion.id_estacion)
         if not disponibles:
             continue
         destino = (
@@ -702,6 +711,89 @@ def estaciones_cercanas(id_estacion):
         else float("inf"),
     )
     return ordenadas
+
+
+def unidades_disponibles_en(id_estacion):
+    """Cantidad de unidades operativas de una estación (excluye bajas)."""
+    unidades = Unidad.query.filter_by(
+        id_estacion=id_estacion, estado="DISPONIBLE"
+    ).all()
+    if not unidades:
+        return 0
+    bajas = esquema_compat.ids_con_baja(
+        "unidades", [unidad.id_unidad for unidad in unidades]
+    )
+    return sum(1 for unidad in unidades if unidad.id_unidad not in bajas)
+
+
+def reasignar_atenciones_por_capacidad(id_estacion, justificativo=None):
+    """Reasigna automáticamente la atención de incidentes a la estación cercana.
+
+    Se dispara cuando la estación se queda sin unidades habilitadas/disponibles.
+    El destino es la primera estación activa con unidades libres, ordenada por
+    distancia (Haversine). No modifica el estado de las unidades falladas.
+    """
+    esquema_compat.exigir_tabla("estacion_incidentes", "Reasignación automática")
+    origen = db.session.get(Estacion, id_estacion)
+    if origen is None:
+        raise ErrorModulo("Estación no encontrada", codigo=404)
+
+    atenciones = (
+        db.session.query(EstacionIncidente)
+        .filter(EstacionIncidente.id_estacion == id_estacion)
+        .all()
+    )
+    if not atenciones:
+        return {
+            "reasignadas": 0,
+            "destino": None,
+            "detalle": "No hay incidentes atendidos por esta estación",
+        }
+
+    candidatas = estaciones_cercanas(id_estacion)
+    if not candidatas:
+        return {
+            "reasignadas": 0,
+            "destino": None,
+            "detalle": (
+                "No hay estaciones activas con unidades disponibles; "
+                "registra coordenadas y unidades en otra estación"
+            ),
+        }
+
+    destino = candidatas[0]
+    nota = (justificativo or "Reasignación automática por falta de unidades disponibles").strip()
+    ahora = datetime.now(timezone.utc)
+    reasignadas = []
+    for vinculo in atenciones:
+        observacion = _texto_opcional(
+            {"observaciones": vinculo.observaciones}, "observaciones", "Observaciones", 500
+        )
+        texto_observacion = f"{nota}: {observacion}" if observacion else nota
+        db.session.merge(
+            EstacionIncidente(
+                id_estacion=destino["id_estacion"],
+                id_incidente=vinculo.id_incidente,
+                fecha_atencion=ahora,
+                rol=vinculo.rol,
+                observaciones=texto_observacion[:500],
+            )
+        )
+        reasignadas.append(vinculo.id_incidente)
+        db.session.delete(vinculo)
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise ErrorModulo("No se pudo reasignar la atención automáticamente", codigo=500)
+    return {
+        "reasignadas": len(reasignadas),
+        "destino": destino["id_estacion"],
+        "destino_nombre": destino["nombre"],
+        "distancia_km": destino["distancia_km"],
+        "incidentes": reasignadas,
+    }
 
 
 def incidentes_atendidos(id_estacion):

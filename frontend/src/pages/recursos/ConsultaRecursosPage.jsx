@@ -41,11 +41,10 @@ export default function ConsultaRecursosPage() {
   const [reasignando, setReasignando] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
-  async function cargar() {
+  async function cargar(incluirBajas = filtro === "INACTIVOS") {
     setCargando(true);
     try {
-      // `incluir_bajas=1` es necesario para ofrecer el filtro activo/inactivo.
-      const lista = await estacionesService.consultar("", true);
+      const lista = await estacionesService.consultar("", incluirBajas);
       setEstaciones(Array.isArray(lista) ? lista : []);
     } catch (err) {
       setError(err.message);
@@ -55,11 +54,19 @@ export default function ConsultaRecursosPage() {
   }
 
   useEffect(() => {
-    cargar();
-  }, []);
+    cargar(filtro === "INACTIVOS");
+  }, [filtro]);
 
   const visibles = useMemo(() => {
-    if (filtro === "TODOS") return estaciones;
+    if (filtro === "TODOS") {
+      return estaciones
+        .filter((estacion) => estacion.estado !== "DE_BAJA")
+        .map((estacion) => ({
+          ...estacion,
+          unidades: estacion.unidades.filter((item) => !item.dada_de_baja),
+          recursos: estacion.recursos.filter((item) => !item.dada_de_baja),
+        }));
+    }
     return estaciones
       .map((estacion) => {
         const registros = [...estacion.unidades, ...estacion.recursos].filter((item) => {
@@ -70,7 +77,11 @@ export default function ConsultaRecursosPage() {
         });
         return { ...estacion, registros };
       })
-      .filter((estacion) => estacion.registros.length > 0 || filtro === "INACTIVOS");
+      .filter(
+        (estacion) =>
+          estacion.registros.length > 0 ||
+          (filtro === "INACTIVOS" && estacion.estado === "DE_BAJA")
+      );
   }, [estaciones, filtro]);
 
   function tipo(item) {
@@ -205,7 +216,12 @@ export default function ConsultaRecursosPage() {
               {etiqueta}
             </button>
           ))}
-          <button type="button" className="boton" onClick={cargar} disabled={cargando}>
+          <button
+            type="button"
+            className="boton"
+            onClick={() => cargar(filtro === "INACTIVOS")}
+            disabled={cargando}
+          >
             Actualizar
           </button>
         </div>

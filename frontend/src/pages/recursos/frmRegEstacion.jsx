@@ -136,8 +136,7 @@ export default function FrmRegEstacion() {
     try {
       const { id_brigada, ...datosEstacion } = form;
       if (!datosEstacion.latitud || !datosEstacion.longitud) {
-        delete datosEstacion.latitud;
-        delete datosEstacion.longitud;
+        throw new Error("Marca la ubicación exacta de la estación en el mapa.");
       }
       const respuesta = await estacionesService.crear(datosEstacion);
       const idEstacion = respuesta.estacion?.id_estacion;

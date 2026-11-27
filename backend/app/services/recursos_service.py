@@ -357,6 +357,21 @@ def cambiar_estado(tipo, id_registro, data, usuario=None):
         raise ErrorModulo("No se pudo actualizar el estado. Intenta de nuevo", codigo=500)
 
     resultado = _serializar(registro, categoria)
+    if (
+        categoria == "unidad"
+        and estado in ("FUERA_DE_SERVICIO", "DE_BAJA", "MANTENIMIENTO")
+        and registro.id_estacion is not None
+    ):
+        from app.services.estaciones_service import (
+            reasignar_atenciones_por_capacidad,
+            unidades_disponibles_en,
+        )
+
+        if unidades_disponibles_en(registro.id_estacion) == 0:
+            resultado["reasignacion_automatica"] = reasignar_atenciones_por_capacidad(
+                registro.id_estacion,
+                justificativo or motivo or "Unidad inhabilitada sin unidades de relevo",
+            )
     if usuario:
         resultado["modificado_por"] = usuario.nombre_usuario
     return resultado

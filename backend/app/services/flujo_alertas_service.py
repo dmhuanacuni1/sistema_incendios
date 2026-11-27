@@ -9,6 +9,7 @@ from app.models.alertas import Alerta
 from app.models.brigada import Brigada
 from app.models.gestion_recursos import AlertaBrigada, AlertaZona
 from app.models.incidente import Incidente
+from app.models.incidente_brigada import IncidenteBrigada
 from app.models.zona_riesgo import ZonaRiesgo
 from app.services.estaciones_service import ErrorModulo
 from app.utils import esquema_compat
@@ -24,6 +25,48 @@ def _id(datos, campo, etiqueta, obligatorio=False):
         return int(valor)
     except (TypeError, ValueError):
         raise ErrorModulo(f"{etiqueta}: no es válida", campo)
+
+
+def vincular_automatico(alerta):
+    """Vincula la alerta al crearla: incidente, brigadas asignadas y zona.
+
+    El vínculo manual sigue disponible en el modal; esta función solo deja
+    precargado el flujo con la información que ya existe en la base.
+    """
+    if not (
+        esquema_compat.tiene_tabla("alerta_brigadas")
+        and esquema_compat.tiene_tabla("alerta_zonas")
+    ):
+        return None
+
+    datos = {}
+    if alerta.id_incidente:
+        datos["id_incidente"] = alerta.id_incidente
+        brigadas = (
+            db.session.query(IncidenteBrigada.id_brigada)
+            .filter(IncidenteBrigada.id_incidente == alerta.id_incidente)
+            .filter(IncidenteBrigada.estado_asignacion != "LIBERADA")
+            .all()
+        )
+        datos["id_brigada"] = [fila[0] for fila in brigadas]
+        incidente = db.session.get(Incidente, alerta.id_incidente)
+        if incidente and incidente.id_zona:
+            datos["id_zona"] = [incidente.id_zona]
+
+    mensaje = (alerta.mensaje or "").lower()
+    if not datos.get("id_zona"):
+        coincidencias = []
+        for zona in ZonaRiesgo.query.all():
+            if any(
+                texto and texto.lower() in mensaje
+                for texto in (zona.nombre, zona.ubicacion)
+            ):
+                coincidencias.append(zona.id_zona)
+        datos["id_zona"] = coincidencias[:3]
+
+    if not any(datos.get(campo) for campo in ("id_incidente", "id_brigada", "id_zona")):
+        return None
+    return vincular(alerta.id_alerta, datos)
 
 
 def vincular(id_alerta, datos):

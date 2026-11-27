@@ -30,9 +30,9 @@ export function VigiaProvider({ children }) {
     setCargandoEstaciones(true);
     setErrorEstaciones("");
     try {
-      // Se cargan también las bajas para poder gestionarlas desde la ficha;
-      // el listado principal y la consulta deciden si las ocultan.
-      const lista = await estacionesService.consultar("", true);
+      // La vista normal oculta estaciones, unidades y recursos dados de baja.
+      // ConsultaRecursosPage solicita explícitamente el modo activo/inactivo.
+      const lista = await estacionesService.consultar();
       setEstaciones(Array.isArray(lista) ? lista : []);
     } catch (err) {
       setErrorEstaciones(err.message || "No se pudieron cargar las estaciones.");
