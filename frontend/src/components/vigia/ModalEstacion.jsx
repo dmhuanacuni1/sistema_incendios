@@ -17,6 +17,8 @@ import { useAuth } from "../../hooks/useAuth";
 import * as estacionesService from "../../services/estacionesService";
 import * as usuariosService from "../../services/usuariosService";
 import { incidentesService } from "../../services/incidentesService";
+import { listarZonas } from "../../services/zonasService";
+import { etiquetaZona, zonaPorCoordenadas } from "../../utils/zonasGeo";
 
 function idDe(registro) {
   return registro.id_unidad ?? registro.id_recurso ?? registro.id;
@@ -88,6 +90,8 @@ export default function ModalEstacion() {
   const [cercanas, setCercanas] = useState([]);
   const [justificativoReasignacion, setJustificativoReasignacion] = useState("");
   const [usuarios, setUsuarios] = useState([]);
+  const [zonas, setZonas] = useState([]);
+  const [zonaDetectada, setZonaDetectada] = useState("");
   const [aviso, setAviso] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const inputFoto = useRef(null);
@@ -117,6 +121,7 @@ export default function ModalEstacion() {
     });
     setEditando(false);
     setAviso(null);
+    setZonaDetectada("");
 
     Promise.all([
       estacionesService.listarLlamadas(idEstacion).catch(() => []),
@@ -124,13 +129,15 @@ export default function ModalEstacion() {
       incidentesService.listar({}).then((r) => r.data || []).catch(() => []),
       estacionesService.cercanas(idEstacion).catch(() => []),
       usuariosService.listar().catch(() => []),
-    ]).then(([listaLlamadas, listaAtendidos, listaIncidentes, listaCercanas, listaUsuarios]) => {
+      listarZonas().then((respuesta) => respuesta.data || []).catch(() => []),
+    ]).then(([listaLlamadas, listaAtendidos, listaIncidentes, listaCercanas, listaUsuarios, listaZonas]) => {
       if (!activo) return;
       setLlamadas(Array.isArray(listaLlamadas) ? listaLlamadas : []);
       setAtendidos(Array.isArray(listaAtendidos) ? listaAtendidos : []);
       setIncidentes(Array.isArray(listaIncidentes) ? listaIncidentes : []);
       setCercanas(Array.isArray(listaCercanas) ? listaCercanas : []);
       setUsuarios(Array.isArray(listaUsuarios) ? listaUsuarios : []);
+      setZonas(Array.isArray(listaZonas) ? listaZonas : []);
     });
     return () => {
       activo = false;
@@ -161,7 +168,22 @@ export default function ModalEstacion() {
   ];
 
   function cambiarCampo(evento) {
+    if (["sector", "latitud", "longitud"].includes(evento.target.name)) {
+      setZonaDetectada("");
+    }
     setForm((actual) => ({ ...actual, [evento.target.name]: evento.target.value }));
+  }
+
+  function seleccionarCoordenadas(latitud, longitud) {
+    const resultado = zonaPorCoordenadas(latitud, longitud, zonas);
+    const nombreZona = etiquetaZona(resultado);
+    setZonaDetectada(nombreZona);
+    setForm((actual) => ({
+      ...actual,
+      latitud: String(latitud),
+      longitud: String(longitud),
+      sector: nombreZona || actual.sector,
+    }));
   }
 
   function avisar(tipo, texto) {
@@ -635,15 +657,15 @@ export default function ModalEstacion() {
                 <MapaUbicacion
                   latitud={form.latitud}
                   longitud={form.longitud}
-                  onSeleccionar={(lat, lng) =>
-                    setForm((actual) => ({
-                      ...actual,
-                      latitud: String(lat),
-                      longitud: String(lng),
-                    }))
-                  }
+                  onSeleccionar={seleccionarCoordenadas}
                   altura={220}
                 />
+                {zonaDetectada && (
+                  <p className="ok">
+                    Zona detectada automáticamente: <strong>{zonaDetectada}</strong>. El sector
+                    se actualizó.
+                  </p>
+                )}
 
                 <div className="me-acciones-admin">
                   <button type="submit" className="vg-boton-principal" disabled={guardando}>

@@ -40,17 +40,18 @@ export default function FrmRegUnidadRecurso() {
           (estacion) => (estacion.estado || "ACTIVA") === "ACTIVA"
         );
         setEstaciones(activas);
+        // El alta es independiente: la estación solo se pre-selecciona cuando
+        // se llega desde la ficha de una estación concreta.
         const preferida = activas.find(
           (estacion) => String(estacion.id_estacion) === idEstacionParam
         );
         if (idEstacionParam && !preferida) {
           setError(
-            "La estación indicada está dada de baja. Elige una estación activa para registrar."
+            "La estación indicada está dada de baja. Puedes registrar el recurso sin estación y asignarlo después."
           );
         }
-        const elegida = preferida || activas[0];
-        if (elegida) {
-          setForm((actual) => ({ ...actual, id_estacion: String(elegida.id_estacion) }));
+        if (preferida) {
+          setForm((actual) => ({ ...actual, id_estacion: String(preferida.id_estacion) }));
         }
       })
       .catch((err) => {
@@ -78,9 +79,10 @@ export default function FrmRegUnidadRecurso() {
     event.preventDefault();
     setError("");
     setMensaje("");
+    const sinEstacion = !form.id_estacion;
     const datos = {
       categoria,
-      id_estacion: Number(form.id_estacion),
+      id_estacion: sinEstacion ? null : Number(form.id_estacion),
       descripcion: form.descripcion,
       unidad_medida: form.unidad_medida,
       ...(categoria === "UNIDAD"
@@ -102,7 +104,9 @@ export default function FrmRegUnidadRecurso() {
         (item) => String(item.id_estacion) === String(form.id_estacion)
       );
       setMensaje(
-        `${respuesta.mensaje || "Registrado correctamente"} en ${estacion?.nombre || "la estación seleccionada"}.`
+        sinEstacion
+          ? `${respuesta.mensaje || "Registrado correctamente"} sin estación. Asígnela desde "Consultar recursos y estaciones".`
+          : `${respuesta.mensaje || "Registrado correctamente"} en ${estacion?.nombre || "la estación seleccionada"}.`
       );
       await cargarEstaciones();
       // Se limpia solo el registro nuevo; se conserva la estación y la categoría.
@@ -129,20 +133,20 @@ export default function FrmRegUnidadRecurso() {
       <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
         <h1>Registrar unidad o recurso</h1>
         <p className="bajada">
-          Toda unidad o recurso pertenece a una estación. El administrador y el estado
-          inicial (<strong>Disponible</strong>) se asignan automáticamente.
+          Registra la unidad o el recurso primero y asígnalo a una estación después, o
+          elige una estación ahora. El administrador y el estado inicial (
+          <strong>Disponible</strong>) se asignan automáticamente.
         </p>
 
         {cargando && <p className="estado">Cargando estaciones…</p>}
         {!cargando && estaciones.length === 0 && (
-          <div className="aviso" role="status">
-            No hay estaciones registradas. Primero debes{" "}
-            <Link to="/recursos/estaciones/nueva">registrar una estación</Link> antes de
-            registrar unidades o recursos.
-          </div>
+          <p className="aviso" role="status">
+            Todavía no hay estaciones activas. Puedes crear el registro sin estación y
+            asignarlo más tarde.
+          </p>
         )}
 
-        {!cargando && estaciones.length > 0 && (
+        {!cargando && (
           <>
             {error && <p className="aviso">{error}</p>}
             {mensaje && <p className="ok">{mensaje}</p>}
@@ -160,20 +164,21 @@ export default function FrmRegUnidadRecurso() {
               </label>
 
               <label className="campo" htmlFor="reg-estacion">
-                <span>Estación</span>
+                <span>Estación (opcional)</span>
                 <select
                   id="reg-estacion"
                   name="id_estacion"
                   value={form.id_estacion}
                   onChange={cambiar}
-                  required
                 >
+                  <option value="">Sin asignar (crear primero)</option>
                   {estaciones.map((estacion) => (
                     <option key={estacion.id_estacion} value={estacion.id_estacion}>
                       {estacion.nombre}
                     </option>
                   ))}
                 </select>
+                <small>Podrás asignarla desde Consulta recursos y estaciones.</small>
               </label>
 
               {categoria === "UNIDAD" ? (

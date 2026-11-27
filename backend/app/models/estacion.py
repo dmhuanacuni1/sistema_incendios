@@ -72,10 +72,11 @@ class Unidad(db.Model):
     capacidad = db.Column(db.String(50))
     estado = db.Column(db.String(30), nullable=False, default="DISPONIBLE")
     motivo_estado = db.Column(db.Text)
+    # La migración 010 permite crear el registro antes de asignarlo a una estación.
     id_estacion = db.Column(
         db.Integer,
         db.ForeignKey("estaciones.id_estacion", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     )
     id_administrador = db.Column(
         db.Integer, db.ForeignKey("personas.id_persona", ondelete="SET NULL")
@@ -105,10 +106,11 @@ class Recurso(db.Model):
     cantidad = db.Column(db.Integer, nullable=False, default=0)
     estado = db.Column(db.String(30), nullable=False, default="DISPONIBLE")
     motivo_estado = db.Column(db.Text)
+    # La migración 010 permite crear el registro antes de asignarlo a una estación.
     id_estacion = db.Column(
         db.Integer,
         db.ForeignKey("estaciones.id_estacion", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     )
     id_administrador = db.Column(
         db.Integer, db.ForeignKey("personas.id_persona", ondelete="SET NULL")

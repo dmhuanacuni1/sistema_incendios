@@ -5,6 +5,7 @@ import ModalCambioEstado, {
   etiquetaEstado,
 } from "../../components/recursos/ModalCambioEstado";
 import ModalEditarRegistro from "../../components/recursos/ModalEditarRegistro";
+import ModalAsignarEstacion from "../../components/recursos/ModalAsignarEstacion";
 import ModalReasignar from "../../components/recursos/ModalReasignar";
 import ImagenEstacion from "../../components/recursos/ImagenEstacion";
 import { useAuth } from "../../hooks/useAuth";
@@ -36,6 +37,7 @@ export default function ConsultaRecursosPage() {
   const [mensaje, setMensaje] = useState("");
   const [editor, setEditor] = useState(null);
   const [editando, setEditando] = useState(null);
+  const [asignando, setAsignando] = useState(null);
   const [reasignando, setReasignando] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -117,6 +119,26 @@ export default function ConsultaRecursosPage() {
     }
   }
 
+  async function guardarAsignacion(item, datos) {
+    setGuardando(true);
+    setError("");
+    try {
+      const respuesta = await estacionesService.editarUnidadRecurso(
+        tipo(item),
+        item.id,
+        datos
+      );
+      setAsignando(null);
+      await recargar(
+        `${respuesta.mensaje} · ${item.identificador} → ${respuesta.registro?.estacion || "estación asignada"}`
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   async function guardarReasignacion(item, datos) {
     setGuardando(true);
     setError("");
@@ -152,7 +174,8 @@ export default function ConsultaRecursosPage() {
   }
 
   const estacionesActivas = estaciones.filter(
-    (estacion) => (estacion.estado || "ACTIVA") === "ACTIVA"
+    (estacion) =>
+      estacion.id_estacion != null && (estacion.estado || "ACTIVA") === "ACTIVA"
   );
 
   return (
@@ -160,7 +183,8 @@ export default function ConsultaRecursosPage() {
       <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
         <h1>Consultar recursos y estaciones</h1>
         <p className="bajada">
-          Unidades y recursos agrupados por estación. Puedes editarlos, darlos de baja con
+          Unidades y recursos agrupados por estación; los creados sin estación aparecen en
+          <strong> Sin asignar</strong>. Puedes asignarlos, editarlos, darlos de baja con
           justificativo, reactivarlos o reasignarlos a una estación cercana.
         </p>
 
@@ -301,6 +325,15 @@ export default function ConsultaRecursosPage() {
                                   Editar
                                 </button>
                               )}
+                              {esAdmin && item.id_estacion == null && (
+                                <button
+                                  type="button"
+                                  className="boton boton-oscuro"
+                                  onClick={() => setAsignando(item)}
+                                >
+                                  Asignar estación
+                                </button>
+                              )}
                               {item.dada_de_baja && (
                                 <>
                                   <button
@@ -349,6 +382,15 @@ export default function ConsultaRecursosPage() {
           guardando={guardando}
           onCancelar={() => setEditando(null)}
           onGuardar={guardarEdicion}
+        />
+      )}
+      {asignando && (
+        <ModalAsignarEstacion
+          item={asignando}
+          estaciones={estacionesActivas}
+          guardando={guardando}
+          onCancelar={() => setAsignando(null)}
+          onGuardar={guardarAsignacion}
         />
       )}
       {reasignando && (

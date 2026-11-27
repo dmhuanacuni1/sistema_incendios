@@ -11,6 +11,7 @@ import re
 import unicodedata
 from datetime import date, datetime, timezone
 
+from sqlalchemy import or_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import defer
 
@@ -528,27 +529,63 @@ def mover_sector(id_estacion, datos, usuario=None):
     return estacion
 
 
+SIN_ESTACION = {
+    "id_estacion": None,
+    "nombre": "Sin asignar",
+    "direccion": "Registros creados antes de asignar una estación",
+    "telefono": None,
+    "telefonos": [],
+    "telefono2": None,
+    "telefono3": None,
+    "responsable": None,
+    "id_operador": None,
+    "id_bombero": None,
+    "operador": None,
+    "bombero": None,
+    "latitud": None,
+    "longitud": None,
+    "sector": None,
+    "sector_anterior": None,
+    "tiene_foto": False,
+    "estado": "ACTIVA",
+    "activo": True,
+    "motivo_baja": None,
+    "justificativo_baja": None,
+    "tipo_baja": None,
+    "fecha_baja": None,
+    "fecha_reactivacion": None,
+    "id_administrador": None,
+    "created_at": None,
+    "updated_at": None,
+    "sin_asignar": True,
+    "unidades": [],
+    "recursos": [],
+}
+
+
 def consultar(estado=None, incluir_bajas=False):
     """CU-04: estaciones con sus unidades y recursos vigentes.
 
     Por defecto NO se muestran las estaciones dadas de baja ni los recursos o
     unidades dados de baja al observar una estación. `incluir_bajas=True` los
-    trae para la vista de activo/inactivo.
+    trae para la vista de activo/inactivo. Los registros sin estación se agrupan
+    en una entrada virtual `Sin asignar` para poder asignarlos después.
     """
     filtro = None
     if estado is not None and str(estado).strip() and str(estado).lower() != "todos":
         filtro = normalizar_estado(estado)
 
     estaciones = listar_estaciones(incluir_bajas=incluir_bajas)
-    if not estaciones:
-        return []
-
     por_id = {estacion.id_estacion: estacion for estacion in estaciones}
     ids = list(por_id)
-    consulta_unidades = Unidad.query.filter(Unidad.id_estacion.in_(ids))
-    consulta_recursos = Recurso.query.filter(Recurso.id_estacion.in_(ids))
-    unidades_baja = esquema_compat.ids_con_baja("unidades", ids)
-    recursos_baja = esquema_compat.ids_con_baja("recursos", ids)
+
+    en_consultar = or_(Unidad.id_estacion.in_(ids), Unidad.id_estacion.is_(None))
+    consulta_unidades = Unidad.query.filter(en_consultar)
+    consulta_recursos = Recurso.query.filter(
+        or_(Recurso.id_estacion.in_(ids), Recurso.id_estacion.is_(None))
+    )
+    unidades_baja = esquema_compat.ids_con_baja("unidades", ids) if ids else set()
+    recursos_baja = esquema_compat.ids_con_baja("recursos", ids) if ids else set()
     if filtro:
         if filtro in ESTADOS_UNIDAD:
             consulta_unidades = consulta_unidades.filter_by(estado=filtro)
@@ -557,6 +594,8 @@ def consultar(estado=None, incluir_bajas=False):
 
     unidades = {id_estacion: [] for id_estacion in ids}
     recursos = {id_estacion: [] for id_estacion in ids}
+    unidades[None] = []
+    recursos[None] = []
     lista_unidades = consulta_unidades.order_by(Unidad.codigo).all()
     lista_recursos = consulta_recursos.order_by(Recurso.nombre).all()
     esquema_compat.cargar_extras(Unidad, lista_unidades)
@@ -564,15 +603,17 @@ def consultar(estado=None, incluir_bajas=False):
     for unidad in lista_unidades:
         if not incluir_bajas and unidad.id_unidad in unidades_baja:
             continue
-        unidades[unidad.id_estacion].append(unidad_a_dict(unidad, por_id[unidad.id_estacion]))
+        unidades[unidad.id_estacion].append(
+            unidad_a_dict(unidad, por_id.get(unidad.id_estacion))
+        )
     for recurso in lista_recursos:
         if not incluir_bajas and recurso.id_recurso in recursos_baja:
             continue
         recursos[recurso.id_estacion].append(
-            recurso_a_dict(recurso, por_id[recurso.id_estacion])
+            recurso_a_dict(recurso, por_id.get(recurso.id_estacion))
         )
 
-    return [
+    resultado = [
         {
             **estacion_a_dict(estacion),
             "unidades": unidades[estacion.id_estacion],
@@ -580,6 +621,15 @@ def consultar(estado=None, incluir_bajas=False):
         }
         for estacion in estaciones
     ]
+    if unidades[None] or recursos[None]:
+        resultado.append(
+            {
+                **SIN_ESTACION,
+                "unidades": unidades[None],
+                "recursos": recursos[None],
+            }
+        )
+    return resultado
 
 
 def distancia_km(origen, destino):

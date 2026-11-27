@@ -30,18 +30,22 @@ export default function ModalEditarRegistro({ item, estaciones, onCancelar, onGu
   function enviar(evento) {
     evento.preventDefault();
     const esUnidad = item.categoria === "UNIDAD";
+    const idEstacion =
+      form.id_estacion === "" || form.id_estacion === null || form.id_estacion === undefined
+        ? null
+        : Number(form.id_estacion);
     const datos = esUnidad
       ? {
           codigo: form.codigo,
           tipo: form.tipo,
           capacidad: form.capacidad,
-          id_estacion: Number(form.id_estacion),
+          id_estacion: idEstacion,
         }
       : {
           nombre: form.nombre,
           tipo_recurso: form.tipo_recurso,
           cantidad: Number(form.cantidad),
-          id_estacion: Number(form.id_estacion),
+          id_estacion: idEstacion,
         };
     onGuardar(item, { ...datos, descripcion: form.descripcion, unidad_medida: form.unidad_medida });
   }
@@ -56,7 +60,8 @@ export default function ModalEditarRegistro({ item, estaciones, onCancelar, onGu
         <form className="form-acceso" onSubmit={enviar}>
           <label className="campo" htmlFor="editar-estacion">
             <span>Estación</span>
-            <select id="editar-estacion" name="id_estacion" value={form.id_estacion} onChange={cambiar} required>
+            <select id="editar-estacion" name="id_estacion" value={form.id_estacion ?? ""} onChange={cambiar}>
+              <option value="">Sin asignar</option>
               {estaciones.map((estacion) => (
                 <option key={estacion.id_estacion} value={estacion.id_estacion}>
                   {estacion.nombre}

@@ -34,8 +34,13 @@ NUMERO_RE = re.compile(r"^\d+(\.\d+)?$")
 MAX_MOTIVO = 500
 
 
-def _estacion_desde(data):
+def _estacion_desde(data, obligatoria=True):
+    """Resuelve la estación; permite None para altas creadas sin estación."""
     valor = data.get("id_estacion")
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        if obligatoria:
+            raise ErrorModulo("Estación: selecciona una estación válida", "id_estacion")
+        return None
     try:
         id_estacion = int(valor)
     except (TypeError, ValueError):
@@ -43,6 +48,15 @@ def _estacion_desde(data):
     estacion = db.session.get(Estacion, id_estacion)
     if estacion is None:
         raise ErrorModulo("Estación: la estación seleccionada no existe", "id_estacion")
+    return estacion
+
+
+def _estacion_activa_desde(data, obligatoria=True):
+    estacion = _estacion_desde(data, obligatoria=obligatoria)
+    if estacion is not None and estacion.estado == "DE_BAJA":
+        raise ErrorModulo(
+            "Estación: la estación seleccionada está dada de baja", "id_estacion"
+        )
     return estacion
 
 
@@ -90,7 +104,8 @@ def _vista(categoria):
 
 
 def _serializar(registro, categoria, estacion=None):
-    estacion = estacion or db.session.get(Estacion, registro.id_estacion)
+    if estacion is None and registro.id_estacion is not None:
+        estacion = db.session.get(Estacion, registro.id_estacion)
     esquema_compat.cargar_extras(registro.__class__, [registro])
     if estacion is not None:
         esquema_compat.cargar_extras(Estacion, [estacion])
@@ -126,7 +141,7 @@ def _registrar_historial_baja(registro, categoria, datos, id_persona=None, motiv
 
 
 def crear_unidad_recurso(data, administrador):
-    """CU-02: registrar una unidad o un recurso en la estación elegida."""
+    """CU-02: registrar una unidad o un recurso, con o sin estación asignada."""
     if not isinstance(data, dict):
         raise ErrorModulo("Los datos del registro no son válidos")
 
@@ -134,9 +149,8 @@ def crear_unidad_recurso(data, administrador):
     if categoria not in ("UNIDAD", "RECURSO"):
         raise ErrorModulo("Categoría: elige Unidad o Recurso", "categoria")
 
-    estacion = _estacion_desde(data)
-    if estacion.estado == "DE_BAJA":
-        raise ErrorModulo("Estación: la estación seleccionada está dada de baja", "id_estacion")
+    estacion = _estacion_activa_desde(data, obligatoria=False)
+    id_estacion = estacion.id_estacion if estacion is not None else None
     id_administrador = administrador.persona.id_persona
     extras = {
         "descripcion": _texto_opcional(data, "descripcion", "Descripción", 500),
@@ -155,7 +169,7 @@ def crear_unidad_recurso(data, administrador):
             capacidad=_capacidad_como_texto(capacidad),
             estado="DISPONIBLE",
             motivo_estado=None,
-            id_estacion=estacion.id_estacion,
+            id_estacion=id_estacion,
             id_administrador=id_administrador,
         )
         vista = unidad_a_dict
@@ -178,7 +192,7 @@ def crear_unidad_recurso(data, administrador):
             cantidad=cantidad,
             estado="DISPONIBLE",
             motivo_estado=None,
-            id_estacion=estacion.id_estacion,
+            id_estacion=id_estacion,
             id_administrador=id_administrador,
         )
         vista = recurso_a_dict
@@ -246,7 +260,9 @@ def editar_unidad_recurso(tipo, id_registro, data, usuario=None):
             data, "unidad_medida", "Unidad de medida", 30
         )
     if "id_estacion" in data:
-        cambios["id_estacion"] = _estacion_desde(data).id_estacion
+        # null permite dejar el registro sin estación para asignarlo después.
+        destino = _estacion_activa_desde(data, obligatoria=False)
+        cambios["id_estacion"] = destino.id_estacion if destino is not None else None
 
     for campo, valor in cambios.items():
         setattr(registro, campo, valor)
@@ -395,6 +411,12 @@ def reasignar_a_estacion_cercana(tipo, id_registro, datos, usuario=None):
     registro = _registro(categoria, modelo, id_registro)
     from app.services.estaciones_service import estaciones_cercanas
 
+    if registro.id_estacion is None:
+        raise ErrorModulo(
+            "El registro aún no tiene estación: asígnela antes de reasignarlo",
+            "id_estacion",
+            codigo=409,
+        )
     candidatas = estaciones_cercanas(registro.id_estacion)
     if not candidatas:
         raise ErrorModulo(

@@ -13,6 +13,8 @@ import { FOTO_ESTACION_PREDETERMINADA } from "../../components/recursos/fotoEsta
 import * as estacionesService from "../../services/estacionesService";
 import * as usuariosService from "../../services/usuariosService";
 import * as brigadasService from "../../services/brigadasService";
+import { listarZonas } from "../../services/zonasService";
+import { etiquetaZona, zonaPorCoordenadas } from "../../utils/zonasGeo";
 
 const VACIO = {
   nombre: "",
@@ -35,6 +37,8 @@ export default function FrmRegEstacion() {
   const [form, setForm] = useState(VACIO);
   const [usuarios, setUsuarios] = useState([]);
   const [brigadas, setBrigadas] = useState([]);
+  const [zonas, setZonas] = useState([]);
+  const [zonaDetectada, setZonaDetectada] = useState("");
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -47,10 +51,14 @@ export default function FrmRegEstacion() {
     Promise.all([
       usuariosService.listar().catch(() => []),
       brigadasService.listar().catch(() => []),
-    ]).then(([listaUsuarios, listaBrigadas]) => {
+      listarZonas()
+        .then((respuesta) => respuesta.data || [])
+        .catch(() => []),
+    ]).then(([listaUsuarios, listaBrigadas, listaZonas]) => {
       if (!activo) return;
       setUsuarios(Array.isArray(listaUsuarios) ? listaUsuarios : []);
       setBrigadas(Array.isArray(listaBrigadas) ? listaBrigadas : []);
+      setZonas(Array.isArray(listaZonas) ? listaZonas : []);
     });
     return () => {
       activo = false;
@@ -58,11 +66,22 @@ export default function FrmRegEstacion() {
   }, []);
 
   function cambiar(event) {
+    if (["sector", "latitud", "longitud"].includes(event.target.name)) {
+      setZonaDetectada("");
+    }
     setForm((actual) => ({ ...actual, [event.target.name]: event.target.value }));
   }
 
   function seleccionarCoordenadas(latitud, longitud) {
-    setForm((actual) => ({ ...actual, latitud: String(latitud), longitud: String(longitud) }));
+    const resultado = zonaPorCoordenadas(latitud, longitud, zonas);
+    const nombreZona = etiquetaZona(resultado);
+    setZonaDetectada(nombreZona);
+    setForm((actual) => ({
+      ...actual,
+      latitud: String(latitud),
+      longitud: String(longitud),
+      sector: nombreZona || actual.sector,
+    }));
   }
 
   async function elegirFoto(event) {
@@ -131,6 +150,7 @@ export default function FrmRegEstacion() {
         }la lista de estaciones ya se actualizó.`
       );
       setForm(VACIO);
+      setZonaDetectada("");
       await cargarEstaciones();
       setNombreFoto("");
       if (inputFoto.current) inputFoto.current.value = "";
@@ -273,6 +293,12 @@ export default function FrmRegEstacion() {
             longitud={form.longitud}
             onSeleccionar={seleccionarCoordenadas}
           />
+          {zonaDetectada && (
+            <p className="ok">
+              Zona detectada automáticamente: <strong>{zonaDetectada}</strong>. El sector se
+              actualizó.
+            </p>
+          )}
 
           <div className="rejilla rejilla-tres">
             <label className="campo" htmlFor="est-operador">
