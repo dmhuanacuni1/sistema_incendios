@@ -9,21 +9,14 @@ import {
   cambiarEstadoZona,
   consultarHistorialZona,
   crearZona,
-  crearSolicitudZona,
-  listarSolicitudesMias,
-  listarTodasSolicitudes,
-  evaluarSolicitud,
-  eliminarSolicitud,
   registrarInspeccion,
   listarInspecciones,
   listarTodasInspecciones,
   emitirAlertaZona,
-  resolverUbicacion,
 } from "../../services/zonasService";
 import BuscadorMapa from "../../components/zonas/BuscadorMapa";
 import MapaInspeccion from "../../components/zonas/MapaInspeccion";
 import MapaSelectorZona from "../../components/zonas/MapaSelectorZona";
-import MapaSolicitud from "../../components/zonas/MapaSolicitud";
 import SelectorVegetacion from "../../components/zonas/SelectorVegetacion";
 import { climaActual } from "../../services/climaService";
 import {
@@ -130,24 +123,16 @@ export default function ZonasRiesgoPage() {
   const [zonaHistorial, setZonaHistorial] = useState(null);
   const [historial, setHistorial] = useState([]);
   const [cargandoHistorial, setCargandoHistorial] = useState(false);
-  const esCiudadano = usuario?.rol === "CIUDADANO";
   const esBombero = usuario?.rol === "BOMBERO";
   const esOperador = usuario?.rol === "OPERADOR";
-  const esGestorSolicitudes = esAdmin || esOperador;
   const puedeVerInspecciones = esAdmin || esOperador || esBombero;
-  const [solicitudes, setSolicitudes] = useState([]);
-  const [todasSolicitudes, setTodasSolicitudes] = useState([]);
-  const [tabSolicitudes, setTabSolicitudes] = useState("PENDIENTE");
+  const [mostrarPanelClima, setMostrarPanelClima] = useState(false);
   const [inspecciones, setInspecciones] = useState([]);
   const [todasInspecciones, setTodasInspecciones] = useState([]);
   const [filtroZonaInsp, setFiltroZonaInsp] = useState("TODAS");
   const [filtroNivelInsp, setFiltroNivelInsp] = useState("TODOS");
-  const [solicitudActiva, setSolicitudActiva] = useState(null);
-  const [nivelFinalEval, setNivelFinalEval] = useState("MEDIO");
-  const [notaEvaluacion, setNotaEvaluacion] = useState("");
   const [combustibleManual, setCombustibleManual] = useState("");
   const [zonaInspeccion, setZonaInspeccion] = useState("");
-  const [formSolicitud, setFormSolicitud] = useState({ nombre: "", ubicacion: "", descripcion: "", latitud: "", longitud: "", nivel_riesgo_sugerido: "MEDIO" });
   const [formInspeccion, setFormInspeccion] = useState({
     nivel_riesgo_observado: "MEDIO",
     observaciones: "",
@@ -163,7 +148,6 @@ export default function ZonasRiesgoPage() {
   const [nombreManualEdicion, setNombreManualEdicion] = useState(true);
   const puntosNuevaZona = useMemo(() => puntosDesdeCampos(formZonaNueva), [formZonaNueva.coordenadas, formZonaNueva.latitud, formZonaNueva.longitud]); // eslint-disable-line react-hooks/exhaustive-deps
   const puntosEdicion = useMemo(() => puntosDesdeCampos(formulario), [formulario.coordenadas]); // eslint-disable-line react-hooks/exhaustive-deps
-  const puntosSolicitud = useMemo(() => puntosDesdeCampos(formSolicitud), [formSolicitud.latitud, formSolicitud.longitud]); // eslint-disable-line react-hooks/exhaustive-deps
   const tiposVegetacion = useMemo(
     () => [...new Set(zonas.map((z) => z.tipo_vegetacion).filter(Boolean))],
     [zonas]
@@ -188,63 +172,18 @@ export default function ZonasRiesgoPage() {
     cargarZonas();
   }, []);
 
-  const pendientes = useMemo(() => todasSolicitudes.filter((s) => s.estado === "PENDIENTE"), [todasSolicitudes]);
-  const aprobadas = useMemo(() => todasSolicitudes.filter((s) => s.estado === "APROBADA"), [todasSolicitudes]);
-  const denegadas = useMemo(() => todasSolicitudes.filter((s) => s.estado === "RECHAZADA"), [todasSolicitudes]);
-
-  async function cargarSolicitudesGestor() {
-    const r = await listarTodasSolicitudes();
-    setTodasSolicitudes(r.data || []);
-  }
-
   async function cargarHistorialInspecciones() {
     const r = await listarTodasInspecciones();
     setTodasInspecciones(r.data || []);
   }
 
   useEffect(() => {
-    if (esCiudadano) listarSolicitudesMias().then((r) => setSolicitudes(r.data || [])).catch((e) => setError(e.message));
-    if (esGestorSolicitudes) cargarSolicitudesGestor().catch((e) => setError(e.message));
     if (puedeVerInspecciones) cargarHistorialInspecciones().catch((e) => setError(e.message));
-  }, [esCiudadano, esGestorSolicitudes, puedeVerInspecciones]);
+  }, [puedeVerInspecciones]);
 
   function limpiarAvisos() {
     setError("");
     setMensaje("");
-  }
-
-  function capturarUbicacion(setFormulario) {
-    limpiarAvisos();
-    if (!navigator.geolocation) {
-      setError("Este navegador no permite obtener la ubicación GPS.");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setFormulario((actual) => ({ ...actual, latitud: String(coords.latitude), longitud: String(coords.longitude) }));
-        setMensaje("Ubicación GPS capturada desde este dispositivo.");
-      },
-      () => setError("No se pudo obtener la ubicación. Permite el acceso en el navegador o escribe las coordenadas manualmente."),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
-    );
-  }
-
-  async function resolverUbicacionFormulario(setFormulario, formulario) {
-    limpiarAvisos();
-    if (!formulario.ubicacion.trim()) {
-      setError("Primero pega un enlace de Google Maps o unas coordenadas en el campo Ubicación.");
-      return;
-    }
-    try {
-      setProcesando(true);
-      const respuesta = await resolverUbicacion(formulario.ubicacion);
-      setFormulario((actual) => ({ ...actual, latitud: String(respuesta.data.lat), longitud: String(respuesta.data.lng) }));
-      setMensaje("Coordenadas obtenidas desde la ubicación indicada.");
-    } catch (err) {
-      setError(err.message || "No pude obtener GPS de ese enlace. Prueba con un enlace compartido de Google Maps o usa tu ubicación actual.");
-    } finally {
-      setProcesando(false);
-    }
   }
 
   function abrirEdicion(zona) {
@@ -283,8 +222,9 @@ export default function ZonasRiesgoPage() {
       // eslint-disable-next-line no-unused-vars
       const { temperatura, humedad, velocidad_viento, ...resto } = formulario;
       const nombreFinal = (formulario.nombre || "").trim() || formulario.ubicacion.trim();
-      if (zonas.some((z) => z.id_zona !== zonaEditando.id_zona && normalizar(z.nombre) === normalizar(nombreFinal))) {
-        setError(`Ya existe otra zona registrada con el nombre «${nombreFinal}».`);
+      const ubicacionNorm = normalizar(formulario.ubicacion);
+      if (zonas.some((z) => z.id_zona !== zonaEditando.id_zona && normalizar(z.nombre) === normalizar(nombreFinal) && normalizar(z.ubicacion) === ubicacionNorm)) {
+        setError(`Ya existe otra zona registrada con el nombre «${nombreFinal}» en esa ubicación.`);
         setProcesando(false);
         return;
       }
@@ -373,58 +313,6 @@ export default function ZonasRiesgoPage() {
     }
   }
 
-  async function enviarSolicitud(evento) {
-    evento.preventDefault();
-    if (!formSolicitud.latitud.trim() || !formSolicitud.longitud.trim()) { setError("La solicitud necesita latitud y longitud GPS."); return; }
-    try {
-      setProcesando(true); limpiarAvisos();
-      const nombreFinal = formSolicitud.nombre.trim() || formSolicitud.ubicacion.trim().slice(0, 100);
-      await crearSolicitudZona({ ...formSolicitud, nombre: nombreFinal });
-      setFormSolicitud({ nombre: "", ubicacion: "", descripcion: "", latitud: "", longitud: "", nivel_riesgo_sugerido: "MEDIO" });
-      const respuesta = await listarSolicitudesMias(); setSolicitudes(respuesta.data || []);
-      setVistaActiva("catalogo"); setMensaje("Solicitud enviada para evaluación.");
-    } catch (err) { setError(err.message); } finally { setProcesando(false); }
-  }
-
-  function abrirEvaluacion(sol) {
-    limpiarAvisos();
-    setSolicitudActiva(sol);
-    setNivelFinalEval(sol.nivel_riesgo_sugerido || "MEDIO");
-    setNotaEvaluacion("");
-  }
-
-  async function resolverSolicitud(evento, estado) {
-    evento.preventDefault();
-    if (!solicitudActiva) return;
-    if (estado === "RECHAZADA" && !notaEvaluacion.trim()) {
-      setError("Escribe el motivo de la denegación en Observaciones de evaluación.");
-      return;
-    }
-    try {
-      setProcesando(true); limpiarAvisos();
-      await evaluarSolicitud(solicitudActiva.id_solicitud, estado, notaEvaluacion, nivelFinalEval);
-      await cargarSolicitudesGestor();
-      if (estado === "APROBADA") await cargarZonas();
-      setSolicitudActiva(null); setNotaEvaluacion("");
-      setMensaje(
-        estado === "APROBADA"
-          ? "Solicitud aprobada. La zona ya figura en el catálogo y en el Mapa general."
-          : "Solicitud denegada y registrada en el historial de denegadas."
-      );
-    } catch (err) { setError(err.message); } finally { setProcesando(false); }
-  }
-
-  async function borrarSolicitud(sol) {
-    if (!window.confirm(`¿Eliminar la solicitud «${sol.nombre}»?`)) return;
-    try {
-      setProcesando(true); limpiarAvisos();
-      await eliminarSolicitud(sol.id_solicitud);
-      await cargarSolicitudesGestor();
-      if (solicitudActiva?.id_solicitud === sol.id_solicitud) setSolicitudActiva(null);
-      setMensaje("Solicitud eliminada.");
-    } catch (err) { setError(err.message); } finally { setProcesando(false); }
-  }
-
   async function guardarInspeccion(evento) {
     evento.preventDefault();
     try {
@@ -509,8 +397,9 @@ export default function ZonasRiesgoPage() {
       setProcesando(true); limpiarAvisos();
       const nombreFinal = formZonaNueva.nombre.trim() || formZonaNueva.ubicacion.trim();
       const nombreNorm = normalizar(nombreFinal);
-      if (zonas.some((z) => normalizar(z.nombre) === nombreNorm)) {
-        setError(`Ya existe una zona registrada con el nombre «${nombreFinal}».`);
+      const ubicacionNorm = normalizar(formZonaNueva.ubicacion);
+      if (zonas.some((z) => normalizar(z.nombre) === nombreNorm && normalizar(z.ubicacion) === ubicacionNorm)) {
+        setError(`Ya existe una zona registrada con el nombre «${nombreFinal}» en esa ubicación.`);
         return;
       }
       await crearZona({
@@ -580,7 +469,7 @@ export default function ZonasRiesgoPage() {
   }, [zonas]);
 
   useEffect(() => {
-    if (vistaActiva !== "clima") return undefined;
+    if (vistaActiva !== "mapa" || !mostrarPanelClima) return undefined;
     const dep = DEPARTAMENTOS.find((d) => d.nombre === (filtroDepto === "TODOS" ? "La Paz" : filtroDepto));
     if (!dep) return undefined;
     let cancelado = false;
@@ -590,7 +479,7 @@ export default function ZonasRiesgoPage() {
       })
       .catch(() => {});
     return () => { cancelado = true; };
-  }, [vistaActiva, filtroDepto]);
+  }, [vistaActiva, mostrarPanelClima, filtroDepto]);
 
   async function autocompletarClima(form, setForm) {
     limpiarAvisos();
@@ -704,20 +593,15 @@ export default function ZonasRiesgoPage() {
     const clase = (vista) => `zr-boton ${vistaActiva === vista ? "zr-primario" : "zr-secundario"}`;
     return <>
       <button type="button" className={clase("catalogo")} onClick={() => irAVista("catalogo")}>Catálogo de zonas</button>
-      {incluirMapa && <>
+      {incluirMapa && (
         <button type="button" className={clase("mapa")} onClick={() => irAVista("mapa")}>Mapa general</button>
-        <button type="button" className={clase("clima")} onClick={() => irAVista("clima")}>Clima</button>
-      </>}
+      )}
       {esAdmin && (
         <button type="button" className={clase("registrar")} onClick={() => irAVista("registrar")}>Registrar zona</button>
-      )}
-      {esGestorSolicitudes && (
-        <button type="button" className={clase("solicitudes")} onClick={() => { setSolicitudActiva(null); irAVista("solicitudes"); }}>Solicitudes ({pendientes.length})</button>
       )}
       {esAdmin && (
         <button type="button" className={clase("seleccionar-modificar")} onClick={() => irAVista("seleccionar-modificar")}>Modificar zona</button>
       )}
-      {esCiudadano && <button type="button" className={clase("solicitud")} onClick={() => irAVista("solicitud")}>Solicitar zona</button>}
       {esBombero && <button type="button" className={clase("inspeccion")} onClick={() => irAVista("inspeccion")}>Registrar inspección</button>}
       {puedeVerInspecciones && <button type="button" className={clase("historial-inspecciones")} onClick={() => irAVista("historial-inspecciones")}>Historial de inspecciones ({todasInspecciones.length})</button>}
     </>;
@@ -754,35 +638,38 @@ export default function ZonasRiesgoPage() {
         {mensaje && <p role="status" className="zr-exito">{mensaje}</p>}
 
         {vistaActiva === "mapa" && <section className="zr-panel zr-zonas-panel">
-          <h2>Mapa general de zonas de riesgo ({zonasFiltradas.length}{zonasFiltradas.length !== zonas.length ? ` de ${zonas.length}` : ""})</h2>
-          {renderFiltros()}
-          {cargando ? <p>Cargando zonas...</p> : <ZonasMapaGeneral zonas={zonasFiltradas} climaZonas={climaZonas} destino={destinoMapa} />}
-          <div className="zr-acciones zr-acciones-mapa">{renderBotonesAcciones(false)}</div>
-        </section>}
-
-        {vistaActiva === "clima" && <section className="zr-panel zr-zonas-panel">
           <div className="zr-clima-header">
             <div>
-              <h2>Monitoreo Climático</h2>
-              <p className="zr-ayuda-gps">Consulta y seguimiento de condiciones meteorológicas en tiempo real.</p>
+              <h2>Mapa general de zonas de riesgo ({zonasFiltradas.length}{zonasFiltradas.length !== zonas.length ? ` de ${zonas.length}` : ""})</h2>
+              <p className="zr-ayuda-gps">Visualización geoespacial de riesgo, focos de calor, áreas quemadas y monitoreo climático.</p>
             </div>
-            {climaCabecera && (
-              <div className="zr-clima-vivo">
-                <div className="zr-clima-vivo-top">
-                  <strong>{climaCabecera.nombre}</strong>
-                  <span className="zr-vivo-dot">● En vivo</span>
+            <div className="zr-acciones">
+              <button
+                type="button"
+                className={`zr-boton ${mostrarPanelClima ? "zr-primario" : "zr-secundario"}`}
+                aria-pressed={mostrarPanelClima}
+                onClick={() => setMostrarPanelClima((v) => !v)}
+              >
+                🌦️ {mostrarPanelClima ? "Ocultar panel de clima" : "Monitoreo climático"}
+              </button>
+              {mostrarPanelClima && climaCabecera && (
+                <div className="zr-clima-vivo">
+                  <div className="zr-clima-vivo-top">
+                    <strong>{climaCabecera.nombre}</strong>
+                    <span className="zr-vivo-dot">● En vivo</span>
+                  </div>
+                  <div className="zr-clima-vivo-datos">
+                    <span>🌡️ {Number(climaCabecera.temp).toFixed(0)} °C</span>
+                    <span>💧 {Math.round(climaCabecera.hum)}%</span>
+                    <span>💨 {Math.round(climaCabecera.viento)} km/h</span>
+                  </div>
                 </div>
-                <div className="zr-clima-vivo-datos">
-                  <span>🌡️ {Number(climaCabecera.temp).toFixed(0)} °C</span>
-                  <span>💧 {Math.round(climaCabecera.hum)}%</span>
-                  <span>💨 {Math.round(climaCabecera.viento)} km/h</span>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
           {renderFiltros()}
-          {cargando ? <p>Cargando zonas...</p> : <ZonasMapaGeneral zonas={zonasFiltradas} climaZonas={climaZonas} destino={destinoMapa} analisisInicial="temperatura" modoClima />}
-          {!cargando && zonasFiltradas.length > 0 && (
+          {cargando ? <p>Cargando zonas...</p> : <ZonasMapaGeneral zonas={zonasFiltradas} climaZonas={climaZonas} destino={destinoMapa} panelClima={mostrarPanelClima} />}
+          {mostrarPanelClima && !cargando && zonasFiltradas.length > 0 && (
             <>
               <h3 className="zr-clima-subtitulo">Zonas Monitoreadas</h3>
               <div className="zr-tabla-contenedor">
@@ -817,48 +704,6 @@ export default function ZonasRiesgoPage() {
           <h2>Selecciona una zona para modificar</h2>
           {renderFiltros()}
           {!zonas.length ? <p>No hay zonas registradas.</p> : !zonasFiltradas.length ? <p>No hay zonas que coincidan con los filtros aplicados.</p> : <div className="zr-grid">{zonasFiltradas.map((zona) => <article className="zr-tarjeta" key={zona.id_zona}><h3>{zona.nombre}</h3><p><strong>Ubicación:</strong> {zona.ubicacion}</p>{zona.latitud != null && <p><strong>Latitud:</strong> {Number(zona.latitud).toFixed(5)} · <strong>Longitud:</strong> {Number(zona.longitud).toFixed(5)}</p>}<p><strong>Riesgo:</strong> {zona.nivel_riesgo}</p><button className="zr-boton zr-primario" onClick={() => abrirEdicion(zona)}>Modificar</button></article>)}</div>}
-        </section>}
-
-        {esCiudadano && vistaActiva === "solicitud" && <section className="zr-panel">
-          <h2>Solicitar registro de zona</h2>
-          <form className="zr-form-grid" onSubmit={enviarSolicitud}>
-            <div className="zr-form-col-izq">
-              <label>Nombre <small className="zr-opcional">(opcional, se autocompleta desde el mapa)</small><input value={formSolicitud.nombre} onChange={(e) => setFormSolicitud({ ...formSolicitud, nombre: e.target.value })} placeholder="Se completa al puntear en el mapa" /></label>
-              <label>Ubicación (zona, calle o enlace de Google Maps)<input required value={formSolicitud.ubicacion} onChange={(e) => setFormSolicitud({ ...formSolicitud, ubicacion: e.target.value })} placeholder="Dirección, referencia o enlace compartido de Google Maps" /></label>
-              {formSolicitud.latitud !== "" && formSolicitud.longitud !== "" && (
-                <p className="zr-gps-listo">Latitud: {formSolicitud.latitud} · Longitud: {formSolicitud.longitud}</p>
-              )}
-              <label>Descripción<textarea required rows={3} value={formSolicitud.descripcion} onChange={(e) => setFormSolicitud({ ...formSolicitud, descripcion: e.target.value })} /></label>
-              <label>Nivel de riesgo sugerido<select value={formSolicitud.nivel_riesgo_sugerido} onChange={(e) => setFormSolicitud({ ...formSolicitud, nivel_riesgo_sugerido: e.target.value })}>{["BAJO", "MEDIO", "ALTO", "EXTREMO"].map((n) => <option key={n}>{n}</option>)}</select></label>
-              <div className="zr-acciones">
-                <button type="button" className="zr-boton zr-secundario" onClick={() => capturarUbicacion(setFormSolicitud)}>📍 Usar mi ubicación actual</button>
-                <button type="button" className="zr-boton zr-secundario" disabled={procesando} onClick={() => resolverUbicacionFormulario(setFormSolicitud, formSolicitud)}>GPS desde Google Maps</button>
-              </div>
-              <details className="zr-coordenadas-manuales"><summary>Ingresar coordenadas manualmente</summary><div className="zr-campos-dobles"><label>Latitud<input type="number" min="-90" max="90" step="any" value={formSolicitud.latitud} onChange={(e) => setFormSolicitud({ ...formSolicitud, latitud: e.target.value })} /></label><label>Longitud<input type="number" min="-180" max="180" step="any" value={formSolicitud.longitud} onChange={(e) => setFormSolicitud({ ...formSolicitud, longitud: e.target.value })} /></label></div></details>
-              <div className="zr-acciones">
-                <button className="zr-boton zr-primario" disabled={procesando}>Enviar solicitud</button>
-              </div>
-            </div>
-            <div className="zr-form-col-der">
-              <span className="zr-campo-titulo">Marca en el mapa la zona exacta</span>
-              <MapaSelectorZona
-                modo="punto"
-                altura={520}
-                puntos={puntosSolicitud}
-                color={COLORES_RIESGO[formSolicitud.nivel_riesgo_sugerido]}
-                onChange={(pts) => setFormSolicitud((a) => ({ ...a, latitud: pts[0] ? String(pts[0].lat) : "", longitud: pts[0] ? String(pts[0].lng) : "" }))}
-                onDireccionDetectada={(info) =>
-                  setFormSolicitud((a) => ({
-                    ...a,
-                    ubicacion: info.ubicacion,
-                    nombre: a.nombre.trim() ? a.nombre : info.nombre,
-                  }))
-                }
-              />
-            </div>
-          </form>
-          <h3 className="zr-clima-subtitulo">Mis solicitudes</h3>
-          {solicitudes.length ? <ul className="zr-lista">{solicitudes.map((s) => <li key={s.id_solicitud}><strong>{s.nombre}</strong> · {s.estado}{s.observacion_admin ? ` · ${s.observacion_admin}` : ""}</li>)}</ul> : <p>Aún no tienes solicitudes.</p>}
         </section>}
 
         {esAdmin && vistaActiva === "registrar" && <section className="zr-panel">
@@ -898,7 +743,7 @@ export default function ZonasRiesgoPage() {
                 </div>
                 <label>Polígono cartográfico (JSON, opcional)<textarea rows={3} value={formZonaNueva.coordenadas} onChange={(e) => setFormZonaNueva({ ...formZonaNueva, coordenadas: e.target.value })} placeholder={'[{"lat": -17.30, "lng": -66.19}, {"lat": -17.31, "lng": -66.18}, {"lat": -17.32, "lng": -66.20}]'} /></label>
               </details>
-              <p className="zr-ayuda-gps">No se permiten zonas duplicadas (mismo nombre o misma ubicación).</p>
+              <p className="zr-ayuda-gps">No se permiten zonas duplicadas exactas (mismo nombre y ubicación, o en el mismo punto).</p>
               <div className="zr-acciones">
                 <button className="zr-boton zr-primario" disabled={procesando}>Registrar zona</button>
               </div>
@@ -915,178 +760,12 @@ export default function ZonasRiesgoPage() {
                   setFormZonaNueva((a) => ({
                     ...a,
                     ubicacion: info.ubicacion,
-                    nombre: nombreManualNueva ? a.nombre : info.nombre,
+                    nombre: nombreManualNueva && a.nombre.trim() ? a.nombre : info.nombre,
                   }))
                 }
               />
             </div>
           </form>
-        </section>}
-
-        {esGestorSolicitudes && vistaActiva === "solicitudes" && <section className="zr-panel">
-          {solicitudActiva ? (
-            <div className="zr-eval-vista">
-              <button type="button" className="zr-volver" onClick={() => { setSolicitudActiva(null); setNotaEvaluacion(""); }}>
-                ← Volver a solicitudes
-              </button>
-              <div className="zr-eval-titulo">
-                <h2>Evaluar solicitud: {solicitudActiva.nombre}</h2>
-                <span className="zr-pill-pendiente">Pendiente</span>
-              </div>
-              <div className="zr-form-grid">
-                <form className="zr-form-col-izq" onSubmit={(e) => e.preventDefault()}>
-                  <div className="zr-eval-resumen">
-                    <p><strong>Ubicación</strong><br />{solicitudActiva.ubicacion}</p>
-                    {solicitudActiva.latitud != null && (
-                      <p><strong>Latitud:</strong> {Number(solicitudActiva.latitud).toFixed(5)} · <strong>Longitud:</strong> {Number(solicitudActiva.longitud).toFixed(5)}</p>
-                    )}
-                    <p>
-                      <strong>Riesgo sugerido</strong>{" "}
-                      <span className={`zr-riesgo-pill zr-riesgo-${(solicitudActiva.nivel_riesgo_sugerido || "medio").toLowerCase()}`}>
-                        {solicitudActiva.nivel_riesgo_sugerido || "Sin sugerencia"}
-                      </span>
-                    </p>
-                    <p><strong>Descripción</strong><br />{solicitudActiva.descripcion}</p>
-                    <p><small>Solicitado por: {solicitudActiva.solicitante_nombre || `#${solicitudActiva.id_ciudadano}`}</small></p>
-                  </div>
-
-                  <label>
-                    Nivel de riesgo final
-                    <select value={nivelFinalEval} onChange={(e) => setNivelFinalEval(e.target.value)}>
-                      {["BAJO", "MEDIO", "ALTO", "EXTREMO"].map((n) => <option key={n}>{n}</option>)}
-                    </select>
-                  </label>
-
-                  <label>
-                    Observaciones de evaluación
-                    <textarea
-                      rows={3}
-                      value={notaEvaluacion}
-                      onChange={(e) => setNotaEvaluacion(e.target.value)}
-                      placeholder="Agrega un comentario o motivo de aprobación/denegación…"
-                    />
-                  </label>
-
-                  <div className="zr-eval-botones">
-                    <div className="zr-eval-principales">
-                      <button type="button" className="zr-boton zr-btn-aprobar" disabled={procesando} onClick={(e) => resolverSolicitud(e, "APROBADA")}>
-                        ✓ Aprobar solicitud
-                      </button>
-                      <button type="button" className="zr-boton zr-btn-denegar" disabled={procesando} onClick={(e) => resolverSolicitud(e, "RECHAZADA")}>
-                        ✕ Denegar solicitud
-                      </button>
-                    </div>
-                    <button type="button" className="zr-boton zr-btn-eliminar" disabled={procesando} onClick={() => borrarSolicitud(solicitudActiva)}>
-                      🗑 Eliminar
-                    </button>
-                  </div>
-                </form>
-
-                <div className="zr-form-col-der">
-                  <span className="zr-campo-titulo">Ubicación solicitada</span>
-                  <MapaSolicitud solicitud={solicitudActiva} nivelRiesgo={nivelFinalEval} />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="zr-sol-tabs" role="tablist" aria-label="Historial de solicitudes">
-                <button type="button" className={`zr-boton ${tabSolicitudes === "PENDIENTE" ? "zr-primario" : "zr-secundario"}`} onClick={() => setTabSolicitudes("PENDIENTE")}>
-                  Pendientes ({pendientes.length})
-                </button>
-                <button type="button" className={`zr-boton ${tabSolicitudes === "APROBADA" ? "zr-primario" : "zr-secundario"}`} onClick={() => setTabSolicitudes("APROBADA")}>
-                  Historial de aprobadas ({aprobadas.length})
-                </button>
-                <button type="button" className={`zr-boton ${tabSolicitudes === "RECHAZADA" ? "zr-primario" : "zr-secundario"}`} onClick={() => setTabSolicitudes("RECHAZADA")}>
-                  Historial de denegadas ({denegadas.length})
-                </button>
-              </div>
-
-              {tabSolicitudes === "PENDIENTE" && (
-                !pendientes.length ? (
-                  <p>No hay solicitudes pendientes.</p>
-                ) : (
-                  <div className="zr-grid">
-                    {pendientes.map((s) => (
-                      <article className="zr-tarjeta" key={s.id_solicitud}>
-                        <div className="zr-tarjeta-superior">
-                          <h3>{s.nombre}</h3>
-                          <span className="zr-pill-pendiente">Pendiente</span>
-                        </div>
-                        <p><strong>Ubicación:</strong> {s.ubicacion}</p>
-                        {s.latitud != null && <p><strong>Latitud:</strong> {Number(s.latitud).toFixed(5)} · <strong>Longitud:</strong> {Number(s.longitud).toFixed(5)}</p>}
-                        <p><strong>Riesgo sugerido:</strong> {s.nivel_riesgo_sugerido || "Sin sugerencia"}</p>
-                        <p>{s.descripcion}</p>
-                        <p><small>Por {s.solicitante_nombre} · {s.fecha_solicitud ? new Date(s.fecha_solicitud).toLocaleString("es-BO") : ""}</small></p>
-                        <div className="zr-acciones">
-                          <button type="button" className="zr-boton zr-primario" onClick={() => abrirEvaluacion(s)}>Evaluar solicitud</button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )
-              )}
-
-              {tabSolicitudes === "APROBADA" && (
-                !aprobadas.length ? (
-                  <p>Aún no hay solicitudes aprobadas.</p>
-                ) : (
-                  <div className="zr-tabla-contenedor">
-                    <table className="zr-tabla">
-                      <thead>
-                        <tr><th>Zona</th><th>Ubicación</th><th>Solicitante</th><th>Observación</th><th>Evaluado por</th><th>Fecha</th><th>Acciones</th></tr>
-                      </thead>
-                      <tbody>
-                        {aprobadas.map((s) => (
-                          <tr key={s.id_solicitud}>
-                            <td><strong>{s.nombre}</strong></td>
-                            <td>{s.ubicacion}</td>
-                            <td>{s.solicitante_nombre}</td>
-                            <td>{s.observacion_admin || "—"}</td>
-                            <td>{s.evaluador_nombre || "—"}</td>
-                            <td>{s.fecha_evaluacion ? new Date(s.fecha_evaluacion).toLocaleString("es-BO") : "—"}</td>
-                            <td>
-                              <button type="button" className="zr-boton zr-secundario" onClick={() => irAVista("mapa")}>Ver en mapa</button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              )}
-
-              {tabSolicitudes === "RECHAZADA" && (
-                !denegadas.length ? (
-                  <p>Aún no hay solicitudes denegadas.</p>
-                ) : (
-                  <div className="zr-tabla-contenedor">
-                    <table className="zr-tabla">
-                      <thead>
-                        <tr><th>Zona</th><th>Ubicación</th><th>Riesgo sugerido</th><th>Solicitante</th><th>Motivo de denegación</th><th>Evaluado por</th><th>Fecha</th><th>Acciones</th></tr>
-                      </thead>
-                      <tbody>
-                        {denegadas.map((s) => (
-                          <tr key={s.id_solicitud}>
-                            <td><strong>{s.nombre}</strong></td>
-                            <td>{s.ubicacion}</td>
-                            <td>{s.nivel_riesgo_sugerido || "—"}</td>
-                            <td>{s.solicitante_nombre}</td>
-                            <td>{s.observacion_admin || "—"}</td>
-                            <td>{s.evaluador_nombre || "—"}</td>
-                            <td>{s.fecha_evaluacion ? new Date(s.fecha_evaluacion).toLocaleString("es-BO") : "—"}</td>
-                            <td>
-                              <button type="button" className="zr-boton zr-secundario" disabled={procesando} onClick={() => borrarSolicitud(s)}>Eliminar</button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              )}
-            </>
-          )}
         </section>}
 
         {puedeVerInspecciones && vistaActiva === "historial-inspecciones" && (() => {
@@ -1396,7 +1075,6 @@ export default function ZonasRiesgoPage() {
                   <div className="zr-tarjeta-superior">
                     <h3>{zona.nombre}</h3>
                     <div className="zr-tarjeta-badges">
-                      {zona.origen_ciudadano && <span className="zr-badge-ciudadano">👤 Reporte ciudadano</span>}
                       <span className={`zr-estado ${
                         zona.estado === "Activa" ? "zr-activa" : zona.estado === "Alerta Emitida" ? "zr-alerta-emitida" : "zr-inactiva"
                       }`}>
@@ -1569,7 +1247,7 @@ export default function ZonasRiesgoPage() {
                     setFormulario((a) => ({
                       ...a,
                       ubicacion: info.ubicacion,
-                      nombre: nombreManualEdicion ? a.nombre : info.nombre,
+                      nombre: nombreManualEdicion && a.nombre.trim() ? a.nombre : info.nombre,
                     }))
                   }
                 />
