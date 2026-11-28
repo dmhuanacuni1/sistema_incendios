@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import AppLayout from "../../components/layout/AppLayout";
 import Icono from "../../components/layout/IconosVigia";
@@ -147,22 +147,31 @@ export default function RecursosEstacionesPage() {
     cargarEstaciones,
   } = useVigia();
 
+  const [mostrarBajas, setMostrarBajas] = useState(false);
+
   const filtradas = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-    if (!texto) return estaciones;
-    return estaciones.filter((estacion) =>
+    const visibles = mostrarBajas
+      ? estaciones
+      : estaciones.filter((estacion) => (estacion.estado || "ACTIVA") === "ACTIVA");
+    if (!texto) return visibles;
+    return visibles.filter((estacion) =>
       [
         estacion.nombre,
         estacion.direccion,
         estacion.telefono,
-        ...estacion.unidades.flatMap((u) => [u.codigo, u.tipo]),
-        ...estacion.recursos.flatMap((r) => [r.nombre, r.tipo_recurso]),
+        estacion.responsable,
+        estacion.sector,
+        ...(estacion.telefonos || []),
+        ...estacion.unidades.flatMap((u) => [u.codigo, u.tipo, u.descripcion]),
+        ...estacion.recursos.flatMap((r) => [r.nombre, r.tipo_recurso, r.descripcion]),
       ]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase()
         .includes(texto)
     );
-  }, [estaciones, busqueda]);
+  }, [estaciones, busqueda, mostrarBajas]);
 
   const kpis = useMemo(
     () => ({
@@ -223,6 +232,14 @@ export default function RecursosEstacionesPage() {
             </p>
           </div>
           <div className="re-listado-acciones">
+            <button
+              type="button"
+              className="vg-boton-secundario"
+              onClick={() => setMostrarBajas((valor) => !valor)}
+              aria-pressed={mostrarBajas}
+            >
+              {mostrarBajas ? "Ocultar bajas" : "Ver estaciones de baja"}
+            </button>
             {busqueda && (
               <button type="button" className="vg-boton-secundario" onClick={() => setBusqueda("")}>
                 Limpiar filtro

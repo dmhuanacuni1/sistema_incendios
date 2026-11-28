@@ -38,6 +38,14 @@ class AlertasService:
                         db.session.add(dest)
 
             db.session.commit()
+            # El flujo con brigadas/incidentes/zonas queda armado desde el alta.
+            try:
+                from app.services.flujo_alertas_service import vincular_automatico
+
+                vincular_automatico(alerta)
+            except Exception as error:
+                db.session.rollback()
+                print(f"⚠️ No se pudo vincular el flujo de la alerta: {error}")
             print(f"✅ ALERTA CREADA: ID {alerta.id_alerta} - {nombre_tipo}")
             return alerta
         except Exception as e:

@@ -3,7 +3,7 @@
 Proyecto académico para la gestión de incendios forestales. Backend **Flask + PostgreSQL**,
 frontend **React**, arquitectura **MVC** y desarrollo por iteraciones.
 
-> **Estado actual:** están integrados **Usuarios**, **Recursos y Estaciones**, **Brigadas** y **Zonas de Riesgo**. La iteración de zonas incluye consulta, solicitudes ciudadanas, evaluación administrativa, inspecciones, mapa, modificación, cambios de estado e historial. El alcance y la limitación de dibujo del polígono están en `docs/iteraciones/iteracion-4-zonas-riesgo.md`.
+> **Estado actual:** están integrados **Usuarios**, **Recursos y Estaciones**, **Brigadas** y **Zonas de Riesgo**. La revisión de recursos y estaciones agrega baja lógica justificada (temporal/permanente), edición, reasignación por proximidad, mapas, llamadas, incidentes atendidos, reporte de bajas y flujo alerta-brigada-zona, con adaptación móvil. La iteración de zonas incluye consulta, solicitudes ciudadanas, evaluación administrativa, inspecciones, mapa, modificación, cambios de estado e historial. El alcance y la limitación de dibujo del polígono están en `docs/iteraciones/iteracion-4-zonas-riesgo.md`.
 
 ## Estructura
 
@@ -101,6 +101,19 @@ también se puede volver a ejecutar sin borrar datos.
 El módulo de Estadísticas e Informes usa `backend/migrations/007_estadisticas_informes.sql`:
 garantiza `reportes`, `archivos_reportes`, `contenido_reportes` y el índice de fecha de generación
 sin eliminar datos. Es aditiva y re-ejecutable.
+
+La revisión de Recursos y Estaciones usa `backend/migrations/009_recursos_estaciones_detalle.sql`:
+agrega tres teléfonos, responsables, operador/bombero, coordenadas, sector, descripción, unidad de
+medida, baja lógica con justificativo/tipo/fechas, histórico, llamadas y los vínculos
+alerta-brigada-zona y estación-incidente. Es aditiva y re-ejecutable. **No ejecutar
+`database/schema/01_crear_tablas.sql` sobre una base existente.** El backend detecta qué columnas
+existen: si 009 todavía no está aplicada, los listados y las altas siguen funcionando y las
+funciones nuevas devuelven un error 503 explicando la migración requerida.
+
+La base del entorno de prueba se trasladó al proyecto Neon indicado por el usuario y allí se
+aplicaron las migraciones 002-009. `backend/.env` apunta a ese proyecto; ese archivo está ignorado
+por Git y nunca debe subirse a un repositorio público. Después de cada cambio de frontend, usar
+`Ctrl+Shift+R` para evitar caché del navegador.
 
 ## Ramas e iteraciones
 

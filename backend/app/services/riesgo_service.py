@@ -460,6 +460,21 @@ def emitir_alerta_coe(id_zona, payload):
 
     db.session.add(alerta)
     db.session.commit()
+
+    # Toda alerta preventiva también entra al historial de alertas y queda
+    # vinculada a su zona de riesgo en el flujo (brigadas/incidentes/zonas).
+    try:
+        from app.services.alertas_service import AlertasService
+
+        tipo_alerta = (
+            "ALERTA ROJA - EVACUACIÓN"
+            if nivel_alerta == "Roja"
+            else "ALERTA AMARILLA - PREVENCIÓN"
+        )
+        mensaje_general = f"Alerta preventiva · {zona.nombre}: {alerta.mensaje}"
+        AlertasService()._crear_alerta_base(tipo_alerta, mensaje_general, None, None)
+    except Exception as error:
+        print(f"⚠️ No se pudo registrar la alerta en el flujo: {error}")
     return alerta, None
 
 

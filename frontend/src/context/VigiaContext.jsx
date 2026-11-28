@@ -30,6 +30,8 @@ export function VigiaProvider({ children }) {
     setCargandoEstaciones(true);
     setErrorEstaciones("");
     try {
+      // La vista normal oculta estaciones, unidades y recursos dados de baja.
+      // ConsultaRecursosPage solicita explícitamente el modo activo/inactivo.
       const lista = await estacionesService.consultar();
       setEstaciones(Array.isArray(lista) ? lista : []);
     } catch (err) {
@@ -55,12 +57,12 @@ export function VigiaProvider({ children }) {
     }
   }
 
-  async function cambiarEstadoEstacion(idEstacion, estado, motivoBaja = "") {
+  async function cambiarEstadoEstacion(idEstacion, estado, datosBaja = "") {
     try {
       const respuesta = await estacionesService.cambiarEstadoEstacion(
         idEstacion,
         estado,
-        motivoBaja
+        datosBaja
       );
       await cargarEstaciones();
       return { ok: true, mensaje: respuesta.mensaje || "Estado actualizado" };

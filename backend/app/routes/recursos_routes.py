@@ -22,7 +22,25 @@ def registrar():
     return recursos_controller.ctrlCURegistrarUnidadRecurso()
 
 
+@recursos_bp.route("/<tipo>/<int:id_registro>", methods=["PATCH", "PUT"])
+@rol_requerido("ADMINISTRADOR")
+def editar(tipo, id_registro):
+    return recursos_controller.ctrlEditarUnidadRecurso(tipo, id_registro)
+
+
 @recursos_bp.patch("/<tipo>/<int:id_registro>/estado")
-@rol_requerido(*LECTORES)
+@rol_requerido("ADMINISTRADOR", "OPERADOR", "BOMBERO")
 def cambiar_estado(tipo, id_registro):
     return recursos_controller.ctrlCUActualizarEstado(tipo, id_registro)
+
+
+@recursos_bp.post("/<tipo>/<int:id_registro>/reactivar")
+@rol_requerido("ADMINISTRADOR", "OPERADOR")
+def reactivar(tipo, id_registro):
+    return recursos_controller.ctrlReactivar(tipo, id_registro)
+
+
+@recursos_bp.post("/<tipo>/<int:id_registro>/reasignar")
+@rol_requerido("ADMINISTRADOR", "OPERADOR")
+def reasignar(tipo, id_registro):
+    return recursos_controller.ctrlReasignar(tipo, id_registro)

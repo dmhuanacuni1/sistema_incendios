@@ -5,6 +5,7 @@ from werkzeug.exceptions import HTTPException
 from app.config.database import db
 from app.config.settings import Config
 from app.middleware.error_handler import register_error_handlers
+from app.utils import esquema_compat
 
 
 def create_app(config_overrides=None):
@@ -20,6 +21,8 @@ def create_app(config_overrides=None):
     app.json.ensure_ascii = False
     app.url_map.strict_slashes = False
     db.init_app(app)
+    # Detecta qué columnas/tablas de la migración 009 existen. No ejecuta DDL.
+    esquema_compat.inicializar(app)
     register_error_handlers(app)
     CORS(
         app,
@@ -47,6 +50,7 @@ def create_app(config_overrides=None):
     from app.routes.alertas_routes import alertas_bp
     from app.routes.estadisticas_routes import estadisticas_bp
     from app.routes.informes_routes import informes_bp
+    from app.routes.reportes_routes import reportes_bp
 
 
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
@@ -63,6 +67,7 @@ def create_app(config_overrides=None):
     app.register_blueprint(alertas_bp, url_prefix="/api/alertas")
     app.register_blueprint(estadisticas_bp)
     app.register_blueprint(informes_bp)
+    app.register_blueprint(reportes_bp, url_prefix="/api/reportes")
 
     @app.get("/api/salud")
     def salud():

@@ -13,3 +13,12 @@ export async function obtenerHistorial() {
   const data = await api("/alertas/historial");
   return data.data || [];
 }
+
+/** Flujo alerta → incidente, brigadas y zonas de riesgo. */
+export async function obtenerFlujo(idAlerta) {
+  return await api(`/alertas/${idAlerta}/flujo`);
+}
+
+export async function vincularFlujo(idAlerta, datos) {
+  return await api(`/alertas/${idAlerta}/flujo`, { method: "PUT", body: datos });
+}
