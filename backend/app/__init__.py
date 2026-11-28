@@ -42,7 +42,6 @@ def create_app(config_overrides=None):
     from app.routes.recursos_routes import recursos_bp
     from app.routes.usuarios_routes import usuarios_bp
     from app.routes.zona_riesgo_routes import zona_riesgo_bp
-    from app.routes.solicitudes_zona_routes import solicitudes_zona_bp
     from app.routes.inspecciones_routes import inspecciones_bp
     from app.routes.avisos_routes import avisos_bp
     from app.routes.health_routes import health_bp
@@ -59,7 +58,6 @@ def create_app(config_overrides=None):
     app.register_blueprint(recursos_bp, url_prefix="/api/recursos")
     app.register_blueprint(brigadas_bp, url_prefix="/api/brigadas")
     app.register_blueprint(zona_riesgo_bp, url_prefix="/api/zonas-riesgo")
-    app.register_blueprint(solicitudes_zona_bp, url_prefix="/api/solicitudes-zonas")
     app.register_blueprint(inspecciones_bp, url_prefix="/api/inspecciones")
     app.register_blueprint(health_bp)
     app.register_blueprint(avisos_bp)
