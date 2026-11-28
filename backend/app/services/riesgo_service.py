@@ -45,8 +45,13 @@ def recalcular_nivel_zona(zona):
 # Validacion de duplicados (nombre y ubicacion)
 # ---------------------------------------------------------------------------
 
+<<<<<<< HEAD
 # Dos zonas cuyo centro este a menos de esta distancia (30 m) se consideran en el mismo punto.
 DISTANCIA_DUPLICADO_KM = 0.03
+=======
+# Dos zonas cuyo centro este a menos de esta distancia se consideran la misma.
+DISTANCIA_DUPLICADO_KM = 0.5
+>>>>>>> origin/main
 
 
 def normalizar_texto(texto):
@@ -80,22 +85,36 @@ def distancia_km(a, b):
     return 2 * radio * math.asin(math.sqrt(h))
 
 
+<<<<<<< HEAD
 def validar_zona_duplicada(nombre, coordenadas, excluir_id=None, ubicacion=None):
     """Impide registrar una zona duplicada exacta (mismo nombre y ubicación, o en el mismo punto)."""
     nombre_norm = normalizar_texto(nombre)
     ubicacion_norm = normalizar_texto(ubicacion)
+=======
+def validar_zona_duplicada(nombre, coordenadas, excluir_id=None):
+    """Impide registrar una zona con el mismo nombre o en la misma ubicacion que otra."""
+    nombre_norm = normalizar_texto(nombre)
+>>>>>>> origin/main
     centro = centroide_coordenadas(coordenadas)
     for zona in ZonaRiesgo.query.all():
         if excluir_id is not None and zona.id_zona == excluir_id:
             continue
+<<<<<<< HEAD
         mismo_nombre = nombre_norm and normalizar_texto(zona.nombre) == nombre_norm
         misma_ubicacion = not ubicacion_norm or normalizar_texto(zona.ubicacion) == ubicacion_norm
         if mismo_nombre and misma_ubicacion:
+=======
+        if nombre_norm and normalizar_texto(zona.nombre) == nombre_norm:
+>>>>>>> origin/main
             raise ValueError(f"Ya existe una zona registrada con el nombre «{zona.nombre}»")
         centro_zona = centroide_coordenadas(zona.coordenadas)
         if centro and centro_zona and distancia_km(centro, centro_zona) <= DISTANCIA_DUPLICADO_KM:
             raise ValueError(
+<<<<<<< HEAD
                 f"Ya existe la zona «{zona.nombre}» registrada en este mismo punto "
+=======
+                f"Ya existe la zona «{zona.nombre}» registrada en esta misma ubicación "
+>>>>>>> origin/main
                 f"(a menos de {int(DISTANCIA_DUPLICADO_KM * 1000)} m)"
             )
 
@@ -213,7 +232,11 @@ def resolver_link_ubicacion(texto):
 # ---------------------------------------------------------------------------
 
 def listar_zonas(nivel_riesgo=None, estado=None):
+<<<<<<< HEAD
     """Retorna todas las zonas de riesgo registradas."""
+=======
+    """Retorna todas las zonas indicando si provienen de una solicitud ciudadana."""
+>>>>>>> origin/main
     query = ZonaRiesgo.query
 
     if nivel_riesgo:
@@ -222,7 +245,21 @@ def listar_zonas(nivel_riesgo=None, estado=None):
         query = query.filter(ZonaRiesgo.estado == estado)
 
     zonas = query.order_by(ZonaRiesgo.created_at.desc()).all()
-    return [z.to_dict() for z in zonas]
+    aprobadas = (
+        SolicitudZona.query.filter(
+            SolicitudZona.id_zona.isnot(None),
+            SolicitudZona.estado == "APROBADA",
+        ).all()
+    )
+    por_zona = {s.id_zona: s for s in aprobadas}
+    resultado = []
+    for z in zonas:
+        item = z.to_dict()
+        sol = por_zona.get(z.id_zona)
+        item["origen_ciudadano"] = sol is not None
+        item["solicitado_por"] = sol.to_dict()["solicitante_nombre"] if sol else None
+        resultado.append(item)
+    return resultado
 
 
 def obtener_zona(id_zona):
@@ -245,7 +282,11 @@ def crear_zona(payload):
 
     ubicacion = payload["ubicacion"].strip()
     nombre = (payload.get("nombre") or "").strip() or ubicacion[:100]
+<<<<<<< HEAD
     validar_zona_duplicada(nombre, payload.get("coordenadas"), ubicacion=ubicacion)
+=======
+    validar_zona_duplicada(nombre, payload.get("coordenadas"))
+>>>>>>> origin/main
 
     temperatura = payload.get("temperatura") if payload.get("temperatura") not in (None, "") else 25.0
     humedad = payload.get("humedad") if payload.get("humedad") not in (None, "") else 40.0
@@ -296,12 +337,19 @@ def actualizar_zona(id_zona, payload):
     if "coordenadas" in payload:
         _validar_coordenadas(payload["coordenadas"], requiere=True)
     _validar_clima(payload)
+<<<<<<< HEAD
     if "nombre" in payload or "ubicacion" in payload or "coordenadas" in payload:
+=======
+    if "nombre" in payload or "coordenadas" in payload:
+>>>>>>> origin/main
         validar_zona_duplicada(
             payload.get("nombre", zona.nombre),
             payload.get("coordenadas", zona.coordenadas),
             excluir_id=id_zona,
+<<<<<<< HEAD
             ubicacion=payload.get("ubicacion", zona.ubicacion),
+=======
+>>>>>>> origin/main
         )
 
     antes = {
@@ -449,6 +497,21 @@ def emitir_alerta_coe(id_zona, payload):
 
     db.session.add(alerta)
     db.session.commit()
+
+    # Toda alerta preventiva también entra al historial de alertas y queda
+    # vinculada a su zona de riesgo en el flujo (brigadas/incidentes/zonas).
+    try:
+        from app.services.alertas_service import AlertasService
+
+        tipo_alerta = (
+            "ALERTA ROJA - EVACUACIÓN"
+            if nivel_alerta == "Roja"
+            else "ALERTA AMARILLA - PREVENCIÓN"
+        )
+        mensaje_general = f"Alerta preventiva · {zona.nombre}: {alerta.mensaje}"
+        AlertasService()._crear_alerta_base(tipo_alerta, mensaje_general, None, None)
+    except Exception as error:
+        print(f"⚠️ No se pudo registrar la alerta en el flujo: {error}")
     return alerta, None
 
 
