@@ -35,36 +35,6 @@ export function resolverUbicacion(ubicacion) {
   return api("/zonas-riesgo/resolver-ubicacion", { method: "POST", body: { ubicacion } });
 }
 
-<<<<<<< HEAD
-=======
-export function crearSolicitudZona(datos) {
-  return api("/solicitudes-zonas", { method: "POST", body: datos });
-}
-
-export function listarSolicitudesMias() {
-  return api("/solicitudes-zonas/mias");
-}
-
-export function listarSolicitudesPendientes() {
-  return api("/solicitudes-zonas/pendientes");
-}
-
-export function listarTodasSolicitudes(estado = "") {
-  return api(`/solicitudes-zonas${estado ? `?estado=${encodeURIComponent(estado)}` : ""}`);
-}
-
-export function evaluarSolicitud(id, estado, observacion, nivel_riesgo_final) {
-  return api(`/solicitudes-zonas/${id}/evaluacion`, {
-    method: "PATCH",
-    body: { estado, observacion, nivel_riesgo_final },
-  });
-}
-
-export function eliminarSolicitud(id) {
-  return api(`/solicitudes-zonas/${id}`, { method: "DELETE" });
-}
-
->>>>>>> origin/main
 export function registrarInspeccion(datos) {
   return api("/inspecciones", { method: "POST", body: datos });
 }

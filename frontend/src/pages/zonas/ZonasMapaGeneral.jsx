@@ -101,11 +101,7 @@ export default function ZonasMapaGeneral({
   climaZonas = {},
   destino = null,
   analisisInicial = "riesgo0",
-<<<<<<< HEAD
   panelClima = false,
-=======
-  modoClima = false,
->>>>>>> origin/main
 }) {
   const contenedor = useRef(null);
   const mapaRef = useRef(null);
@@ -266,16 +262,8 @@ export default function ZonasMapaGeneral({
       const datosClima = clima
         ? `🌡️ ${fmt(clima.temp, 1)} °C · 💧 ${fmt(clima.hum)} % · 💨 ${fmt(clima.viento)} km/h · 🌧️ ${fmt(clima.lluvia24, 1)} mm (24 h)<br/><small>Clima actual · Open-Meteo</small>`
         : `🌡️ ${fmt(zona.temperatura, 1)} °C · 💧 ${fmt(zona.humedad)} % · 💨 ${fmt(zona.velocidad_viento)} km/h<br/><small>Valores registrados</small>`;
-<<<<<<< HEAD
       const popup =
         `<strong>${esc(zona.nombre)}</strong><br/>${esc(zona.ubicacion)}<br/>` +
-=======
-      const etiquetaCiudadano = zona.origen_ciudadano
-        ? `<span style="color:#0369a1;font-weight:700">👤 Reportada por ciudadano${zona.solicitado_por ? `: ${esc(zona.solicitado_por)}` : ""}</span><br/>`
-        : "";
-      const popup =
-        `<strong>${esc(zona.nombre)}</strong><br/>${etiquetaCiudadano}${esc(zona.ubicacion)}<br/>` +
->>>>>>> origin/main
         `Departamento: ${esc(departamentoDeZona(zona) || "—")}<br/>` +
         `Riesgo: <b style="color:${color}">${esc(zona.nivel_riesgo)}</b> · ${esc(zona.estado || "Sin estado")}<br/>` +
         `${zona.tipo_vegetacion ? `Vegetación: ${esc(zona.tipo_vegetacion)}<br/>` : ""}${datosClima}`;
@@ -294,19 +282,6 @@ export default function ZonasMapaGeneral({
       } else {
         limites.push([centro.lat, centro.lng]);
       }
-<<<<<<< HEAD
-=======
-      if (zona.origen_ciudadano) {
-        L.circleMarker([centro.lat, centro.lng], {
-          radius: 13,
-          color: "#0284c7",
-          weight: 2,
-          dashArray: "3 3",
-          fillOpacity: 0,
-          interactive: false,
-        }).addTo(grupo);
-      }
->>>>>>> origin/main
       const marcador = L.circleMarker([centro.lat, centro.lng], {
         radius: 8,
         color: "#fff",
@@ -314,11 +289,7 @@ export default function ZonasMapaGeneral({
         fillColor: color,
         fillOpacity: inactiva ? 0.5 : 1,
       })
-<<<<<<< HEAD
         .bindTooltip(`${esc(zona.nombre)} · ${esc(zona.nivel_riesgo)}`, { direction: "top", offset: [0, -8] })
-=======
-        .bindTooltip(`${zona.origen_ciudadano ? "👤 " : ""}${esc(zona.nombre)} · ${esc(zona.nivel_riesgo)}`, { direction: "top", offset: [0, -8] })
->>>>>>> origin/main
         .bindPopup(popup)
         .addTo(grupo);
       capasZonaRef.current.set(zona.id_zona, principal || marcador);
@@ -477,7 +448,6 @@ export default function ZonasMapaGeneral({
   const opcionAnalisis = OPCIONES_ANALISIS.find((o) => o.id === analisis);
   const escalaActiva = opcionAnalisis ? ESCALAS[opcionAnalisis.escala] : null;
   const resumenFocos = focos.datos;
-<<<<<<< HEAD
 
   useEffect(() => {
     if (panelClima && (analisis === "ninguna" || analisis.startsWith("riesgo"))) {
@@ -492,12 +462,6 @@ export default function ZonasMapaGeneral({
 
   return (
     <div className={`zr-mg${panelClima ? " zr-mg-clima" : ""}`}>
-=======
-  const gruposVisibles = modoClima ? ANALISIS.filter((g) => g.grupo === "Clima") : ANALISIS;
-
-  return (
-    <div className={`zr-mg${modoClima ? " zr-mg-clima" : ""}`}>
->>>>>>> origin/main
       <aside className="zr-mg-panel" aria-label="Capas del mapa">
         <h3>Capas</h3>
         <label className="zr-mg-opcion">
@@ -513,21 +477,11 @@ export default function ZonasMapaGeneral({
           🟤 Áreas quemadas
         </label>
 
-<<<<<<< HEAD
         <label className="zr-mg-opcion zr-mg-ninguna">
           <input type="radio" name="analisis" checked={analisis === "ninguna"} onChange={() => setAnalisis("ninguna")} />
           Sin capa de análisis
         </label>
         {ANALISIS.map((g) => (
-=======
-        {!modoClima && (
-          <label className="zr-mg-opcion zr-mg-ninguna">
-            <input type="radio" name="analisis" checked={analisis === "ninguna"} onChange={() => setAnalisis("ninguna")} />
-            Sin capa de análisis
-          </label>
-        )}
-        {gruposVisibles.map((g) => (
->>>>>>> origin/main
           <div key={g.grupo} className="zr-mg-grupo">
             <h3>{g.grupo}</h3>
             {g.opciones.map((o) => (
@@ -557,10 +511,6 @@ export default function ZonasMapaGeneral({
           {lecturaCursor && <div className="zr-mg-hud">{lecturaCursor}</div>}
         </div>
 
-<<<<<<< HEAD
-=======
-        {!modoClima && (
->>>>>>> origin/main
         <div className="zr-mg-info">
           <section className="zr-mg-tarjeta">
             <h4>Nivel de riesgo de las zonas</h4>
@@ -657,16 +607,9 @@ export default function ZonasMapaGeneral({
             </section>
           )}
         </div>
-<<<<<<< HEAD
       </div>
 
       {panelClima && (
-=======
-        )}
-      </div>
-
-      {modoClima && (
->>>>>>> origin/main
         <DashboardClimaPanel
           zonas={zonas}
           climaZonas={climaZonas}
