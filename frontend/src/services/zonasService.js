@@ -35,6 +35,8 @@ export function resolverUbicacion(ubicacion) {
   return api("/zonas-riesgo/resolver-ubicacion", { method: "POST", body: { ubicacion } });
 }
 
+<<<<<<< HEAD
+=======
 export function crearSolicitudZona(datos) {
   return api("/solicitudes-zonas", { method: "POST", body: datos });
 }
@@ -62,6 +64,7 @@ export function eliminarSolicitud(id) {
   return api(`/solicitudes-zonas/${id}`, { method: "DELETE" });
 }
 
+>>>>>>> origin/main
 export function registrarInspeccion(datos) {
   return api("/inspecciones", { method: "POST", body: datos });
 }
