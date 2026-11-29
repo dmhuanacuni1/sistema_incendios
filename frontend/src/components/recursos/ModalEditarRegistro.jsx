@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Campo from "../common/Campo";
+import * as estacionesService from "../../services/estacionesService";
 
 const VACIO = {
   codigo: "",
   tipo: "",
   capacidad: "",
+  id_catalogo: "",
   nombre: "",
   tipo_recurso: "equipo",
   cantidad: "",
@@ -12,7 +14,8 @@ const VACIO = {
   unidad_medida: "",
 };
 
-export default function ModalEditarRegistro({ item, estaciones, onCancelar, onGuardar, guardando }) {
+export default function ModalEditarRegistro({ item, onCancelar, onGuardar, guardando }) {
+  const [catalogo, setCatalogo] = useState([]);
   const [form, setForm] = useState({
     ...VACIO,
     ...item,
@@ -20,32 +23,52 @@ export default function ModalEditarRegistro({ item, estaciones, onCancelar, onGu
     cantidad: item.cantidad ?? "",
     descripcion: item.descripcion || "",
     unidad_medida: item.unidad_medida || "",
-    id_estacion: item.id_estacion,
   });
 
+  useEffect(() => {
+    let activo = true;
+    estacionesService
+      .catalogoRecursos()
+      .then((respuesta) => {
+        if (activo) setCatalogo(respuesta.catalogo || []);
+      })
+      .catch(() => {
+        if (activo) setCatalogo([]);
+      });
+    return () => {
+      activo = false;
+    };
+  }, []);
+
   function cambiar(evento) {
-    setForm((actual) => ({ ...actual, [evento.target.name]: evento.target.value }));
+    const { name, value } = event.target;
+    setForm((actual) => {
+      const siguiente = { ...actual, [name]: value };
+      if (name === "id_catalogo") {
+        const elegido = catalogo.find((opcion) => String(opcion.id_catalogo) === value);
+        if (elegido) {
+          siguiente.tipo_recurso = elegido.tipo_recurso;
+          siguiente.nombre = elegido.nombre_canonico;
+          siguiente.unidad_medida = elegido.unidad_medida || actual.unidad_medida;
+        }
+      }
+      return siguiente;
+    });
   }
 
   function enviar(evento) {
     evento.preventDefault();
     const esUnidad = item.categoria === "UNIDAD";
-    const idEstacion =
-      form.id_estacion === "" || form.id_estacion === null || form.id_estacion === undefined
-        ? null
-        : Number(form.id_estacion);
     const datos = esUnidad
       ? {
           codigo: form.codigo,
           tipo: form.tipo,
           capacidad: form.capacidad,
-          id_estacion: idEstacion,
         }
       : {
-          nombre: form.nombre,
-          tipo_recurso: form.tipo_recurso,
+          id_catalogo: form.id_catalogo,
+          codigo: form.codigo,
           cantidad: Number(form.cantidad),
-          id_estacion: idEstacion,
         };
     onGuardar(item, { ...datos, descripcion: form.descripcion, unidad_medida: form.unidad_medida });
   }
@@ -57,19 +80,11 @@ export default function ModalEditarRegistro({ item, estaciones, onCancelar, onGu
         <p className="bajada">
           {item.identificador} · {item.estacion || "estación sin nombre"}
         </p>
+        <p className="bajada">
+          Para cambiar de estación usa <strong>Asignar / cambiar estación</strong>: así se guarda
+          el historial de la asignación.
+        </p>
         <form className="form-acceso" onSubmit={enviar}>
-          <label className="campo" htmlFor="editar-estacion">
-            <span>Estación</span>
-            <select id="editar-estacion" name="id_estacion" value={form.id_estacion ?? ""} onChange={cambiar}>
-              <option value="">Sin asignar</option>
-              {estaciones.map((estacion) => (
-                <option key={estacion.id_estacion} value={estacion.id_estacion}>
-                  {estacion.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-
           {item.categoria === "UNIDAD" ? (
             <>
               <Campo id="editar-codigo" name="codigo" etiqueta="Código (único)" value={form.codigo} onChange={cambiar} maxLength={50} required />
@@ -78,15 +93,18 @@ export default function ModalEditarRegistro({ item, estaciones, onCancelar, onGu
             </>
           ) : (
             <>
-              <Campo id="editar-nombre" name="nombre" etiqueta="Nombre (único)" value={form.nombre} onChange={cambiar} maxLength={100} required />
-              <label className="campo" htmlFor="editar-tipo-recurso">
-                <span>Tipo de recurso</span>
-                <select id="editar-tipo-recurso" name="tipo_recurso" value={form.tipo_recurso} onChange={cambiar}>
-                  <option value="equipo">equipo</option>
-                  <option value="herramienta">herramienta</option>
-                  <option value="insumo">insumo</option>
+              <label className="campo" htmlFor="editar-catalogo">
+                <span>Nombre del catálogo</span>
+                <select id="editar-catalogo" name="id_catalogo" value={form.id_catalogo ?? ""} onChange={cambiar} required>
+                  <option value="">Selecciona un recurso</option>
+                  {catalogo.map((opcion) => (
+                    <option key={opcion.id_catalogo} value={opcion.id_catalogo}>
+                      {opcion.nombre_canonico} · {opcion.tipo_recurso}
+                    </option>
+                  ))}
                 </select>
               </label>
+              <Campo id="editar-codigo" name="codigo" etiqueta="Código (único)" value={form.codigo} onChange={cambiar} maxLength={50} required />
               <Campo id="editar-cantidad" name="cantidad" etiqueta="Cantidad" type="number" min="1" step="1" value={form.cantidad} onChange={cambiar} required />
             </>
           )}

@@ -90,6 +90,55 @@
   color: var(--vg-ciruela, #331e29);
 }
 
+/* Reporte de incidentes atendidos por estación. */
+.ase-estacion {
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid var(--vg-borde, #e5e5e5);
+  border-radius: 16px;
+  background: #fff;
+}
+.ase-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ase-cabecera h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--vg-ciruela-oscuro, #70203d);
+}
+.ase-cabecera .bajada { margin: 4px 0 0; }
+.ase-contador {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 120px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #fff0de;
+}
+.ase-contador strong {
+  font-size: 1.5rem;
+  line-height: 1.1;
+  color: var(--vg-critico, #a33b12);
+}
+.ase-contador small {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vg-texto-suave, #6e6e6e);
+}
+.ase-fecha-atencion {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  color: var(--vg-texto-suave, #6e6e6e);
+}
+
 /* Historial de alertas y flujo. */
 .alertas-cabecera {
   display: flex;

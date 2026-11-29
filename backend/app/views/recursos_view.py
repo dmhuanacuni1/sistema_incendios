@@ -40,6 +40,7 @@ def estacion_a_dict(estacion):
         "fecha_baja": _fecha(getattr(estacion, "fecha_baja", None)),
         "fecha_reactivacion": _fecha(getattr(estacion, "fecha_reactivacion", None)),
         "id_administrador": estacion.id_administrador,
+        "sin_asignar": False,
         "created_at": _fecha(estacion.created_at),
         "updated_at": _fecha(estacion.updated_at),
         "unidades": [],
@@ -67,6 +68,7 @@ def unidad_a_dict(unidad, estacion=None):
         "id_unidad": unidad.id_unidad,
         "identificador": unidad.codigo,
         "codigo": unidad.codigo,
+        "id_catalogo": None,
         "nombre": None,
         "tipo": unidad.tipo,
         "tipo_recurso": None,
@@ -76,6 +78,8 @@ def unidad_a_dict(unidad, estacion=None):
         "motivo_estado": unidad.motivo_estado,
         "id_estacion": unidad.id_estacion,
         "estacion": estacion.nombre if estacion is not None else None,
+        "sin_asignar": unidad.id_estacion is None,
+        "es_lote": False,
         "id_administrador": unidad.id_administrador,
         "created_at": _fecha(unidad.created_at),
         "updated_at": _fecha(unidad.updated_at),
@@ -84,13 +88,16 @@ def unidad_a_dict(unidad, estacion=None):
 
 
 def recurso_a_dict(recurso, estacion=None):
+    codigo = getattr(recurso, "codigo", None) or f"REC-{recurso.id_recurso:04d}"
+    nombre = getattr(recurso, "nombre", None) or codigo
     return {
         "categoria": "RECURSO",
         "id": recurso.id_recurso,
         "id_recurso": recurso.id_recurso,
-        "identificador": recurso.nombre,
-        "codigo": None,
-        "nombre": recurso.nombre,
+        "identificador": f"{codigo} · {nombre}",
+        "codigo": codigo,
+        "id_catalogo": getattr(recurso, "id_catalogo", None),
+        "nombre": nombre,
         "tipo": recurso.tipo_recurso,
         "tipo_recurso": recurso.tipo_recurso,
         "capacidad": None,
@@ -99,6 +106,8 @@ def recurso_a_dict(recurso, estacion=None):
         "motivo_estado": recurso.motivo_estado,
         "id_estacion": recurso.id_estacion,
         "estacion": estacion.nombre if estacion is not None else None,
+        "sin_asignar": recurso.id_estacion is None,
+        "es_lote": recurso.tipo_recurso == "insumo" or (recurso.cantidad or 0) > 1,
         "id_administrador": recurso.id_administrador,
         "created_at": _fecha(recurso.created_at),
         "updated_at": _fecha(recurso.updated_at),

@@ -57,6 +57,10 @@ const ACCIONES_CAMPO_RAPIDAS = [
   'Protección de viviendas cercanas',
 ];
 
+function idPersonaDe(usuario) {
+  return usuario?.persona?.id_persona ?? usuario?.id_persona ?? null;
+}
+
 function comprimirImagenArchivo(file, maxDim = 900, quality = 0.74) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -148,7 +152,7 @@ export function IncidenteDetallePanel({
   }, [incidente]);
 
   useEffect(() => {
-    const authPersonaId = usuarioAutenticado?.id_persona;
+    const authPersonaId = idPersonaDe(usuarioAutenticado);
     if (!authPersonaId) return;
     if (rolActivo === 'BOMBERO' || usuarioAutenticado?.rol === 'BOMBERO') {
       setIdBombero(String(authPersonaId));
@@ -240,10 +244,48 @@ export function IncidenteDetallePanel({
   const esBombero = rolActivo === 'BOMBERO';
   const puedeEditarOperacion = esOperadorOAdmin || esBombero;
 
+  const rolReal = usuarioAutenticado?.rol || rolActivo;
+  const esAdminReal = rolReal === 'ADMINISTRADOR' || rolActivo === 'ADMIN';
+  const esOperadorReal = rolReal === 'OPERADOR' || rolActivo === 'OPERADOR';
+  const idPersonaAuth = idPersonaDe(usuarioAutenticado);
+  const listaEstaciones = Array.isArray(estaciones) ? estaciones : [];
+
+  const miEstacion = esOperadorReal && !esAdminReal && idPersonaAuth
+    ? listaEstaciones.find(
+        (est) => est.id_operador != null && Number(est.id_operador) === Number(idPersonaAuth)
+      ) || null
+    : null;
+
+  const idsEstacionesAsignadas = listaEstaciones
+    .filter((est) =>
+      (est.incidentes_asignados || []).some(
+        (id) => Number(id) === Number(incidente.id_incidente)
+      )
+    )
+    .map((est) => Number(est.id_estacion))
+    .filter((id) => Number.isFinite(id));
+  const estacionAsignadaAIncidente = Boolean(miEstacion)
+    ? idsEstacionesAsignadas.includes(Number(miEstacion.id_estacion))
+    : false;
+
+  // El operador despacha solo desde su estación; el administrador puede usar
+  // cualquier estación asignada, pero nunca sin una estación asignada.
+  const idsEstacionesPermitidas = esOperadorReal && !esAdminReal
+    ? estacionAsignadaAIncidente ? [Number(miEstacion.id_estacion)] : []
+    : idsEstacionesAsignadas;
+  const puedeDespacharBrigadas =
+    (esAdminReal || esOperadorReal) && idsEstacionesPermitidas.length > 0;
+  const puedeDespacharRecursos = puedeDespacharBrigadas;
+  const puedeGestionarDespliegue = esAdminReal || !esOperadorReal || puedeDespacharRecursos;
+
   const personas = referencias?.personas || [];
   const zonas = referencias?.zonas || [];
-  const catalogoBrigadas = referencias?.brigadas || [];
   const estacionesGeo = referencias?.estaciones_geo || [];
+  const filtrarBrigadasPorEstacion = esAdminReal || esOperadorReal;
+  const catalogoBrigadas = (referencias?.brigadas || []).filter((b) =>
+    !filtrarBrigadasPorEstacion ||
+    idsEstacionesPermitidas.some((id) => Number(id) === Number(b.id_estacion))
+  );
 
   const coordsZonaIncidente = incidente.id_zona
     ? zonas.find((z) => z.id_zona === incidente.id_zona)?.coordenadas || null
@@ -324,7 +366,6 @@ export function IncidenteDetallePanel({
   const brigadaRecomendada = brigadasDisponibles[0] || null;
 
   const marcaIncidente = `Incidente #${incidente.id_incidente}`;
-  const listaEstaciones = Array.isArray(estaciones) ? estaciones : [];
   const geoPorEstacionId = new Map(
     estacionesGeo.map((e) => [e.id_estacion, e.coordenadas])
   );
@@ -371,6 +412,23 @@ export function IncidenteDetallePanel({
         estacion_nombre: est.nombre,
       }))
   );
+
+  const esFiltradoPorEstacionesAsignadas = esAdminReal || esOperadorReal;
+  const unidadesDisponiblesParaDespacho = esFiltradoPorEstacionesAsignadas
+    ? unidadesDisponibles.filter((u) =>
+        idsEstacionesPermitidas.some((id) => Number(id) === Number(u.id_estacion))
+      )
+    : unidadesDisponibles;
+  const recursosDisponiblesParaDespacho = esFiltradoPorEstacionesAsignadas
+    ? recursosDisponibles.filter((r) =>
+        idsEstacionesPermitidas.some((id) => Number(id) === Number(r.id_estacion))
+      )
+    : recursosDisponibles;
+  const estacionesVisibles = esFiltradoPorEstacionesAsignadas
+    ? estacionesOrdenadas.filter((est) =>
+        idsEstacionesPermitidas.some((id) => Number(id) === Number(est.id_estacion))
+      )
+    : estacionesOrdenadas;
 
   const unidadesAsignadas = listaEstaciones.flatMap((est) =>
     (est.unidades || [])
@@ -437,11 +495,10 @@ export function IncidenteDetallePanel({
   }
 
   const bomberoBloqueado =
-    (esBombero || usuarioAutenticado?.rol === 'BOMBERO') &&
-    Boolean(usuarioAutenticado?.id_persona);
+    (esBombero || rolReal === 'BOMBERO') && Boolean(idPersonaAuth);
 
-  const bomberoAutenticadoNombre = usuarioAutenticado?.id_persona
-    ? nombrePersona(usuarioAutenticado.id_persona)
+  const bomberoAutenticadoNombre = idPersonaAuth
+    ? nombrePersona(idPersonaAuth)
     : null;
 
   const etapaActualIdx = ETAPAS_CICLO.indexOf(incidente.estado);
@@ -474,7 +531,7 @@ export function IncidenteDetallePanel({
   async function handleCrearInforme(e) {
     e.preventDefault();
     const idFinal = bomberoBloqueado
-      ? Number(usuarioAutenticado.id_persona)
+      ? Number(idPersonaAuth)
       : Number(idBombero);
     if (!idFinal || !acciones.trim()) return;
     const payload = {
@@ -493,7 +550,7 @@ export function IncidenteDetallePanel({
     }
     await onCrearInforme(incidente.id_incidente, payload);
     if (!bomberoBloqueado) {
-      setIdBombero(usuarioAutenticado?.id_persona ? String(usuarioAutenticado.id_persona) : '');
+      setIdBombero(idPersonaAuth ? String(idPersonaAuth) : '');
     }
     setAcciones('');
     setObservaciones('');
@@ -905,7 +962,20 @@ export function IncidenteDetallePanel({
             </small>
           </div>
 
-          {esOperadorOAdmin && incidente.estado !== 'CERRADO' && (
+          {(esOperadorReal || esAdminReal) && !puedeDespacharBrigadas && incidente.estado !== 'CERRADO' && (
+            <div className="inc-estacion-requerida" role="status">
+              <Icono nombre="alerta" tamano={16} />
+              <span>
+                {esAdminReal
+                  ? 'Este incidente todavía no tiene estaciones asignadas. Asigna una estación antes de despachar brigadas.'
+                  : miEstacion
+                    ? `Tu estación (${miEstacion.nombre}) todavía no está asignada a este incidente. Pide al administrador que la asigne antes de despachar brigadas.`
+                    : 'Tu usuario no está asignado como operador de una estación activa. No puedes despachar brigadas.'}
+              </span>
+            </div>
+          )}
+
+          {puedeDespacharBrigadas && incidente.estado !== 'CERRADO' && (
             <>
               {brigadaRecomendada && (
                 <div className="cad-recommend-box">
@@ -1065,7 +1135,7 @@ export function IncidenteDetallePanel({
                           )}
                         </div>
                         <div className="item-actions">
-                          {b.estaDisponible ? (
+                          {b.estaDisponible && puedeDespacharBrigadas ? (
                             <button
                               type="button"
                               className="btn-secondary"
@@ -1084,6 +1154,8 @@ export function IncidenteDetallePanel({
                                 ? 'Activa aquí'
                                 : ocupadaOtro
                                 ? `#${b.ocupada_en_incidente}`
+                                : !puedeDespacharBrigadas
+                                ? 'Sin estación asignada'
                                 : etiquetaEstadoBrigada(b.estado)}
                             </span>
                           )}
@@ -1106,8 +1178,8 @@ export function IncidenteDetallePanel({
                 const liberada = b.estado_asignacion === 'LIBERADA';
                 const estAsig = estadoAsignacion(b.estado_asignacion);
                 const esJefeAqui =
-                  Boolean(usuarioAutenticado?.id_persona) &&
-                  meta?.jefe_cuadrilla_id === usuarioAutenticado.id_persona;
+                  Boolean(idPersonaAuth) &&
+                  Number(meta?.jefe_cuadrilla_id) === Number(idPersonaAuth);
 
                 return (
                   <div
@@ -1183,7 +1255,7 @@ export function IncidenteDetallePanel({
                               ✓ Confirmar recepción (En camino)
                             </button>
                           )}
-                        {puedeEditarOperacion &&
+                        {puedeEditarOperacion && puedeGestionarDespliegue &&
                           next.map((st) => (
                             <button
                               key={st}
@@ -1216,22 +1288,28 @@ export function IncidenteDetallePanel({
               Unidades Móviles y Recursos (Estaciones)
             </h3>
 
-            {estacionesOrdenadas.length > 0 && onAbrirEstacion && (
+            {estacionesVisibles.length > 0 && onAbrirEstacion && (
               <div className="inc-estaciones-chips">
-                {estacionesOrdenadas.map((est) => {
-                  const dispU = (est.unidades || []).filter(
-                    (u) => u.estado === 'DISPONIBLE'
-                  ).length;
+                {estacionesVisibles.map((est) => {
+                  const dispU = Number(
+                    est.unidades_disponibles ??
+                      (est.unidades || []).filter(
+                        (u) => u.estado === 'DISPONIBLE' && !u.dada_de_baja
+                      ).length
+                  );
+                  const asignada = (est.incidentes_asignados || []).some(
+                    (id) => Number(id) === Number(incidente.id_incidente)
+                  );
                   return (
                     <button
                       key={est.id_estacion}
                       type="button"
                       className="inc-estacion-chip"
-                      onClick={() => onAbrirEstacion(est.id_estacion)}
-                      title={`Ver ficha de ${est.nombre}`}
+                      onClick={() => onAbrirEstacion(est.id_estacion, incidente.id_incidente)}
+                      title={`Ver ficha de ${est.nombre}${asignada ? ' (asignada a este incidente)' : ''}`}
                     >
                       <Icono nombre="estacion" tamano={14} />
-                      <span>{est.nombre}</span>
+                      <span>{est.nombre}{asignada ? ' · asignada' : ''}</span>
                       <small>
                         {est.distanciaKm != null ? `~${est.distanciaKm} km · ` : ''}
                         {dispU} en base
@@ -1242,21 +1320,21 @@ export function IncidenteDetallePanel({
               </div>
             )}
 
-            {esOperadorOAdmin && incidente.estado !== 'CERRADO' && (
+            {puedeDespacharRecursos && incidente.estado !== 'CERRADO' && (
               <div className="inc-recurso-forms">
                 <form className="inline-form" onSubmit={handleDespacharUnidadSubmit}>
                   <select
                     value={idUnidadSel}
                     onChange={(e) => setIdUnidadSel(e.target.value)}
                     aria-label="Seleccionar unidad móvil en base"
-                    disabled={loading || unidadesDisponibles.length === 0}
+                    disabled={loading || unidadesDisponiblesParaDespacho.length === 0}
                   >
                     <option value="">
-                      {unidadesDisponibles.length === 0
+                      {unidadesDisponiblesParaDespacho.length === 0
                         ? 'Sin unidades en base disponibles'
-                        : `Despachar unidad móvil (${unidadesDisponibles.length} disp.)`}
+                        : `Despachar unidad móvil (${unidadesDisponiblesParaDespacho.length} disp.)`}
                     </option>
-                    {unidadesDisponibles.map((u) => (
+                    {unidadesDisponiblesParaDespacho.map((u) => (
                       <option key={u.id_registro} value={u.id_registro}>
                         {u.codigo} · {u.tipo} — {u.estacion_nombre}
                         {u.distanciaKm != null ? ` (~${u.distanciaKm} km)` : ''}
@@ -1276,14 +1354,14 @@ export function IncidenteDetallePanel({
                     value={idRecursoSel}
                     onChange={(e) => setIdRecursoSel(e.target.value)}
                     aria-label="Seleccionar recurso de estación"
-                    disabled={loading || recursosDisponibles.length === 0}
+                    disabled={loading || recursosDisponiblesParaDespacho.length === 0}
                   >
                     <option value="">
-                      {recursosDisponibles.length === 0
+                      {recursosDisponiblesParaDespacho.length === 0
                         ? 'Sin recursos disponibles'
-                        : `Movilizar recurso (${recursosDisponibles.length} disp.)`}
+                        : `Movilizar recurso (${recursosDisponiblesParaDespacho.length} disp.)`}
                     </option>
-                    {recursosDisponibles.map((r) => (
+                    {recursosDisponiblesParaDespacho.map((r) => (
                       <option key={r.id_registro} value={r.id_registro}>
                         {r.nombre} ({r.cantidad}) — {r.estacion_nombre}
                       </option>
@@ -1305,7 +1383,7 @@ export function IncidenteDetallePanel({
                 <p className="empty-text">
                   Sin unidades móviles ni recursos de estación desplegados en este incidente
                   {listaEstaciones.length > 0
-                    ? ` (${unidadesDisponibles.length} unidades en base y ${recursosDisponibles.length} lotes disponibles).`
+                    ? ` (${unidadesDisponiblesParaDespacho.length} unidades en base y ${recursosDisponiblesParaDespacho.length} lotes disponibles).`
                     : '.'}
                 </p>
               ) : (
@@ -1330,7 +1408,7 @@ export function IncidenteDetallePanel({
                             </div>
                           </div>
                         </div>
-                        {puedeEditarOperacion && onRetornarUnidad && (
+                        {puedeEditarOperacion && puedeGestionarDespliegue && onRetornarUnidad && (
                           <div className="item-actions">
                             <button
                               type="button"
@@ -1368,7 +1446,7 @@ export function IncidenteDetallePanel({
                             </div>
                           </div>
                         </div>
-                        {puedeEditarOperacion && onLiberarRecurso && (
+                        {puedeEditarOperacion && puedeGestionarDespliegue && onLiberarRecurso && (
                           <div className="item-actions">
                             <button
                               type="button"

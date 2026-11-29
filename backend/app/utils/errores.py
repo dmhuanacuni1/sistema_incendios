@@ -19,10 +19,10 @@ class ErrorModulo(ErrorApp):
 
 
 class ErrorEsquema(ErrorModulo):
-    """La función solicitada necesita la migración aditiva 009."""
+    """La función solicitada necesita una migración aditiva (009 u 011)."""
 
     def __init__(self, etiqueta):
         super().__init__(
-            f"{etiqueta}: esta función requiere aplicar la migración 009 en la base de datos",
+            f"{etiqueta}: esta función requiere aplicar la migración aditiva correspondiente en la base de datos",
             codigo=503,
         )

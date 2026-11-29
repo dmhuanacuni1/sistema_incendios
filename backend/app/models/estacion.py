@@ -101,6 +101,15 @@ class Recurso(db.Model):
     __tablename__ = "recursos"
 
     id_recurso = db.Column(db.Integer, primary_key=True)
+    # Modelo de producción (migración 011): el código es la identidad del objeto
+    # y el nombre visible se toma del catálogo. El nombre puede repetirse entre
+    # estaciones; el código no.
+    codigo = db.Column(db.String(50), nullable=True, unique=True)
+    id_catalogo = db.Column(
+        db.Integer,
+        db.ForeignKey("catalogo_recursos.id_catalogo", ondelete="SET NULL"),
+        nullable=True,
+    )
     nombre = db.Column(db.String(100), nullable=False)
     tipo_recurso = db.Column(db.String(30), nullable=False)
     cantidad = db.Column(db.Integer, nullable=False, default=0)

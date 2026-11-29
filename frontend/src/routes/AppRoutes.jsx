@@ -23,6 +23,7 @@ import HistorialAlertasPage from "../pages/alertas/HistorialAlertasPage";
 import MisAlertasPage from "../pages/alertas/MisAlertasPage";
 import EstadisticasPage from "../pages/estadisticas/EstadisticasPage";
 import ReportesBajasPage from "../pages/reportes/ReportesBajasPage";
+import ReporteAtencionEstacionesPage from "../pages/reportes/ReporteAtencionEstacionesPage";
 
 function PantallaCarga() {
   return <p className="cuenta estado-pantalla">Comprobando sesión…</p>;
@@ -80,6 +81,14 @@ export default function AppRoutes() {
       <Route
         path="/reportes/bajas"
         element={<RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}><ReportesBajasPage /></RutaPrivada>}
+      />
+      <Route
+        path="/reportes/atencion-estaciones"
+        element={
+          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}>
+            <ReporteAtencionEstacionesPage />
+          </RutaPrivada>
+        }
       />
 
       {/* Iteración 3: Gestión de Brigadas. */}

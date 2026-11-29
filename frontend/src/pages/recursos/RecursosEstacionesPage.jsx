@@ -11,6 +11,40 @@ function idDe(registro) {
   return registro.id_unidad ?? registro.id_recurso ?? registro.id;
 }
 
+// Un equipo/herramienta se registra como objeto con código propio, pero en la
+// tarjeta de la estación se muestra una sola vez por tipo con su total.
+function agruparRecursos(recursos) {
+  const grupos = new Map();
+  for (const recurso of recursos) {
+    const nombre = (recurso.nombre || "").trim().toLowerCase();
+    const clave = [
+      recurso.id_catalogo ?? `libre-${nombre}`,
+      nombre,
+      recurso.estado || "",
+      recurso.dada_de_baja ? "baja" : "activa",
+    ].join("|");
+    if (!grupos.has(clave)) {
+      grupos.set(clave, {
+        clave,
+        nombre: recurso.nombre || recurso.codigo || "—",
+        cantidad: 0,
+        estado: recurso.estado,
+        tipos: new Set(),
+        tipo: "",
+        codigos: [],
+      });
+    }
+    const grupo = grupos.get(clave);
+    grupo.cantidad += Number(recurso.cantidad || 0);
+    grupo.codigos.push(recurso.codigo || recurso.identificador || idDe(recurso));
+    if (recurso.tipo_recurso && !grupo.tipos.has(recurso.tipo_recurso)) {
+      grupo.tipos.add(recurso.tipo_recurso);
+      grupo.tipo = Array.from(grupo.tipos).join(" / ");
+    }
+  }
+  return Array.from(grupos.values());
+}
+
 function UnidadFila({ unidad }) {
   const estado = estadoUnidad(unidad.estado);
   return (
@@ -36,6 +70,8 @@ function TarjetaEstacion({ estacion, onAbrir, esAdmin }) {
     evento.preventDefault();
     onAbrir(estacion.id_estacion);
   }
+
+  const recursosAgrupados = agruparRecursos(estacion.recursos);
 
   return (
     <article
@@ -110,16 +146,30 @@ function TarjetaEstacion({ estacion, onAbrir, esAdmin }) {
           </section>
 
           <section className="re-seccion">
-            <h3><Icono nombre="capas" tamano={17} /> Recursos disponibles ({estacion.recursos.length})</h3>
-            {estacion.recursos.length > 0 ? (
+            <h3>
+              <Icono nombre="capas" tamano={17} /> Recursos disponibles ({recursosAgrupados.length}
+              {recursosAgrupados.length !== estacion.recursos.length
+                ? ` tipos · ${estacion.recursos.length} registros`
+                : ""})
+            </h3>
+            {recursosAgrupados.length > 0 ? (
               <div className="re-chips">
-                {estacion.recursos.map((recurso) => {
-                  const estado = estadoRecurso(recurso.estado);
+                {recursosAgrupados.map((grupo) => {
+                  const estado = estadoRecurso(grupo.estado);
                   return (
-                    <span className={`re-chip ${estado.clase}`} key={idDe(recurso)}>
-                      <Icono nombre={iconoRecurso(recurso.tipo_recurso)} tamano={15} />
-                      {recurso.nombre}: <strong>{recurso.cantidad}</strong>
-                      {recurso.tipo_recurso ? <small>{recurso.tipo_recurso}</small> : null}
+                    <span
+                      className={`re-chip ${estado.clase}`}
+                      key={grupo.clave}
+                      title={`Códigos: ${grupo.codigos.join(", ")}`}
+                    >
+                      <Icono nombre={iconoRecurso(grupo.tipo)} tamano={15} />
+                      {grupo.nombre}: <strong>{grupo.cantidad}</strong>
+                      {grupo.tipo ? <small>{grupo.tipo}</small> : null}
+                      {grupo.codigos.length > 1 ? (
+                        <small className="re-chip-codigos">
+                          {grupo.codigos.length} códigos
+                        </small>
+                      ) : null}
                     </span>
                   );
                 })}
@@ -161,7 +211,6 @@ export default function RecursosEstacionesPage() {
         estacion.direccion,
         estacion.telefono,
         estacion.responsable,
-        estacion.sector,
         ...(estacion.telefonos || []),
         ...estacion.unidades.flatMap((u) => [u.codigo, u.tipo, u.descripcion]),
         ...estacion.recursos.flatMap((r) => [r.nombre, r.tipo_recurso, r.descripcion]),

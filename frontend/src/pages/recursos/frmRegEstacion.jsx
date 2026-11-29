@@ -13,8 +13,7 @@ import { FOTO_ESTACION_PREDETERMINADA } from "../../components/recursos/fotoEsta
 import * as estacionesService from "../../services/estacionesService";
 import * as usuariosService from "../../services/usuariosService";
 import * as brigadasService from "../../services/brigadasService";
-import { listarZonas } from "../../services/zonasService";
-import { etiquetaZona, zonaPorCoordenadas } from "../../utils/zonasGeo";
+import { ubicacionDePunto } from "../../services/climaService";
 
 const VACIO = {
   nombre: "",
@@ -23,22 +22,19 @@ const VACIO = {
   telefono2: "",
   telefono3: "",
   responsable: "",
-  sector: "",
   latitud: "",
   longitud: "",
   id_operador: "",
-  id_bombero: "",
-  id_brigada: "",
   foto_url: "",
 };
 
 export default function FrmRegEstacion() {
   const { cargarEstaciones } = useVigia();
   const [form, setForm] = useState(VACIO);
+  const [idsBrigadas, setIdsBrigadas] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [brigadas, setBrigadas] = useState([]);
-  const [zonas, setZonas] = useState([]);
-  const [zonaDetectada, setZonaDetectada] = useState("");
+  const [direccionDetectada, setDireccionDetectada] = useState(null);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -50,15 +46,11 @@ export default function FrmRegEstacion() {
     let activo = true;
     Promise.all([
       usuariosService.listar().catch(() => []),
-      brigadasService.listar().catch(() => []),
-      listarZonas()
-        .then((respuesta) => respuesta.data || [])
-        .catch(() => []),
-    ]).then(([listaUsuarios, listaBrigadas, listaZonas]) => {
+      brigadasService.disponibles().catch(() => []),
+    ]).then(([listaUsuarios, listaBrigadas]) => {
       if (!activo) return;
       setUsuarios(Array.isArray(listaUsuarios) ? listaUsuarios : []);
       setBrigadas(Array.isArray(listaBrigadas) ? listaBrigadas : []);
-      setZonas(Array.isArray(listaZonas) ? listaZonas : []);
     });
     return () => {
       activo = false;
@@ -66,22 +58,36 @@ export default function FrmRegEstacion() {
   }, []);
 
   function cambiar(event) {
-    if (["sector", "latitud", "longitud"].includes(event.target.name)) {
-      setZonaDetectada("");
+    if (["latitud", "longitud", "direccion"].includes(event.target.name)) {
+      setDireccionDetectada(null);
     }
     setForm((actual) => ({ ...actual, [event.target.name]: event.target.value }));
   }
 
-  function seleccionarCoordenadas(latitud, longitud) {
-    const resultado = zonaPorCoordenadas(latitud, longitud, zonas);
-    const nombreZona = etiquetaZona(resultado);
-    setZonaDetectada(nombreZona);
+  function alternarBrigada(idBrigada) {
+    setIdsBrigadas((actual) =>
+      actual.includes(idBrigada)
+        ? actual.filter((id) => id !== idBrigada)
+        : [...actual, idBrigada]
+    );
+  }
+
+  async function seleccionarCoordenadas(latitud, longitud) {
     setForm((actual) => ({
       ...actual,
       latitud: String(latitud),
       longitud: String(longitud),
-      sector: nombreZona || actual.sector,
     }));
+    setDireccionDetectada(null);
+    try {
+      const info = await ubicacionDePunto(latitud, longitud);
+      setDireccionDetectada(info);
+      setForm((actual) => ({ ...actual, direccion: info.ubicacion }));
+    } catch (err) {
+      setError(
+        "No se pudo obtener la dirección del punto. Puedes escribir calle/avenida, zona, ciudad y departamento manualmente."
+      );
+    }
   }
 
   async function elegirFoto(event) {
@@ -134,22 +140,22 @@ export default function FrmRegEstacion() {
     setMensaje("");
     setGuardando(true);
     try {
-      const { id_brigada, ...datosEstacion } = form;
-      if (!datosEstacion.latitud || !datosEstacion.longitud) {
+      if (!form.latitud || !form.longitud) {
         throw new Error("Marca la ubicación exacta de la estación en el mapa.");
       }
-      const respuesta = await estacionesService.crear(datosEstacion);
+      const respuesta = await estacionesService.crear(form);
       const idEstacion = respuesta.estacion?.id_estacion;
-      if (id_brigada && idEstacion) {
-        await brigadasService.editar(Number(id_brigada), { id_estacion: idEstacion });
+      if (idsBrigadas.length > 0 && idEstacion) {
+        await estacionesService.asignarBrigadas(idEstacion, idsBrigadas);
       }
       setMensaje(
         `${respuesta.mensaje || "Estación registrada correctamente"}. ${
-          id_brigada ? "Brigada asignada y " : ""
+          idsBrigadas.length > 0 ? `${idsBrigadas.length} brigada(s) asignada(s) y ` : ""
         }la lista de estaciones ya se actualizó.`
       );
       setForm(VACIO);
-      setZonaDetectada("");
+      setIdsBrigadas([]);
+      setDireccionDetectada(null);
       await cargarEstaciones();
       setNombreFoto("");
       if (inputFoto.current) inputFoto.current.value = "";
@@ -167,7 +173,8 @@ export default function FrmRegEstacion() {
         <h1>Registrar estación</h1>
         <p className="bajada">
           El nombre no se puede repetir. Registra hasta tres teléfonos, quién está a cargo,
-          la ubicación exacta en el mapa y el personal y la brigada asignados.
+          la ubicación exacta en el mapa (calle/avenida, zona, ciudad y departamento) y las
+          brigadas disponibles de la estación. El operador elegirá cuál despachar a un incidente.
         </p>
         {error && <p className="aviso">{error}</p>}
         {mensaje && <p className="ok">{mensaje}</p>}
@@ -262,15 +269,6 @@ export default function FrmRegEstacion() {
 
           <div className="rejilla">
             <Campo
-              id="est-sector"
-              name="sector"
-              etiqueta="Sector"
-              value={form.sector}
-              onChange={cambiar}
-              maxLength={100}
-              placeholder="Ej. Sector Norte"
-            />
-            <Campo
               id="est-latitud"
               name="latitud"
               etiqueta="Latitud"
@@ -292,48 +290,51 @@ export default function FrmRegEstacion() {
             longitud={form.longitud}
             onSeleccionar={seleccionarCoordenadas}
           />
-          {zonaDetectada && (
+          {direccionDetectada && (
             <p className="ok">
-              Zona detectada automáticamente: <strong>{zonaDetectada}</strong>. El sector se
-              actualizó.
+              Dirección detectada en el mapa: <strong>{direccionDetectada.ubicacion}</strong>
+              {direccionDetectada.calle ? ` · Calle/Avenida: ${direccionDetectada.calle}` : ""}
+              {direccionDetectada.zona ? ` · Zona: ${direccionDetectada.zona}` : ""}
+              {direccionDetectada.ciudad ? ` · Ciudad: ${direccionDetectada.ciudad}` : ""}
+              {direccionDetectada.departamento ? ` · Departamento: ${direccionDetectada.departamento}` : ""}
             </p>
           )}
 
-          <div className="rejilla rejilla-tres">
-            <label className="campo" htmlFor="est-operador">
-              <span>Operador asignado</span>
-              <select id="est-operador" name="id_operador" value={form.id_operador} onChange={cambiar}>
-                <option value="">Sin asignar</option>
-                {perfil("OPERADOR").map((usuario) => (
-                  <option key={usuario.persona?.id_persona} value={usuario.persona?.id_persona}>
-                    {usuario.persona?.nombres} {usuario.persona?.apellidos}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="campo" htmlFor="est-bombero">
-              <span>Bombero a cargo</span>
-              <select id="est-bombero" name="id_bombero" value={form.id_bombero} onChange={cambiar}>
-                <option value="">Sin asignar</option>
-                {perfil("BOMBERO").map((usuario) => (
-                  <option key={usuario.persona?.id_persona} value={usuario.persona?.id_persona}>
-                    {usuario.persona?.nombres} {usuario.persona?.apellidos}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="campo" htmlFor="est-brigada">
-              <span>Brigada de la estación</span>
-              <select id="est-brigada" name="id_brigada" value={form.id_brigada} onChange={cambiar}>
-                <option value="">Sin asignar</option>
-                {brigadas.map((brigada) => (
-                  <option key={brigada.id_brigada} value={brigada.id_brigada}>
+          <label className="campo" htmlFor="est-operador">
+            <span>Operador asignado</span>
+            <select id="est-operador" name="id_operador" value={form.id_operador} onChange={cambiar}>
+              <option value="">Sin asignar</option>
+              {perfil("OPERADOR").map((usuario) => (
+                <option key={usuario.persona?.id_persona} value={usuario.persona?.id_persona}>
+                  {usuario.persona?.nombres} {usuario.persona?.apellidos}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <fieldset className="me-brigadas-opciones">
+            <legend>Brigadas activas y disponibles para la estación</legend>
+            {brigadas.length > 0 ? (
+              brigadas.map((brigada) => (
+                <label key={brigada.id_brigada} className="me-brigada-opcion">
+                  <input
+                    type="checkbox"
+                    checked={idsBrigadas.includes(brigada.id_brigada)}
+                    onChange={() => alternarBrigada(brigada.id_brigada)}
+                  />
+                  <span>
                     {brigada.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+                    {brigada.estacion ? ` (actualmente en ${brigada.estacion})` : ""}
+                    {brigada.total_miembros != null
+                      ? ` · ${brigada.total_miembros} miembro(s)`
+                      : ""}
+                  </span>
+                </label>
+              ))
+            ) : (
+              <p className="re-vacio-seccion">No hay brigadas activas y disponibles.</p>
+            )}
+          </fieldset>
 
           <div className="acciones-form">
             <button className="boton boton-oscuro" type="submit" disabled={guardando}>

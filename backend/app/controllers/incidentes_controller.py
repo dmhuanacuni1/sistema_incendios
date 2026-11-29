@@ -178,7 +178,9 @@ class IncidentesController:
         )
 
     def despacho_sugerido(self, id_incidente: int):
-        sugerencia = self._despacho.sugerir_despacho(id_incidente)
+        sugerencia = self._despacho.sugerir_despacho(
+            id_incidente, getattr(g, "usuario", None)
+        )
         return success_response(
             data=sugerencia,
             message="Sugerencia de despacho por cercanía y disponibilidad",
@@ -186,7 +188,9 @@ class IncidentesController:
 
     def asignar_brigada(self, id_incidente: int):
         payload = request.get_json(silent=True) or {}
-        asignacion = self._despacho.asignar_brigada(id_incidente, payload)
+        asignacion = self._despacho.asignar_brigada(
+            id_incidente, payload, getattr(g, "usuario", None)
+        )
         
         try:
             self._alertas.notificar_asignacion_brigada(
