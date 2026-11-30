@@ -56,6 +56,10 @@ const ACCIONES_CAMPO_RAPIDAS = [
   'Protección de viviendas cercanas',
 ];
 
+function idPersonaDe(usuario) {
+  return usuario?.persona?.id_persona ?? usuario?.id_persona ?? null;
+}
+
 function comprimirImagenArchivo(file, maxDim = 900, quality = 0.74) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -190,19 +194,15 @@ export function IncidenteDetallePanel({
     }
   }, [brigadasSelIds.length]);
 
-  const authPersonaId =
-    usuarioAutenticado?.id_persona ??
-    usuarioAutenticado?.persona?.id_persona ??
-    null;
-
   useEffect(() => {
-    if (!authPersonaId) return;
+    const authId = idPersonaDe(usuarioAutenticado);
+    if (!authId) return;
     if (rolActivo === 'BOMBERO' || usuarioAutenticado?.rol === 'BOMBERO') {
-      setIdBombero(String(authPersonaId));
+      setIdBombero(String(authId));
     } else {
-      setIdBombero((prev) => prev || String(authPersonaId));
+      setIdBombero((prev) => prev || String(authId));
     }
-  }, [authPersonaId, usuarioAutenticado?.rol, rolActivo, incidente?.id_incidente]);
+  }, [usuarioAutenticado, rolActivo, incidente?.id_incidente]);
 
   useEffect(() => {
     if (evaluacion) {
@@ -287,10 +287,48 @@ export function IncidenteDetallePanel({
   const esBombero = rolActivo === 'BOMBERO';
   const puedeEditarOperacion = esOperadorOAdmin || esBombero;
 
+  const rolReal = usuarioAutenticado?.rol || rolActivo;
+  const esAdminReal = rolReal === 'ADMINISTRADOR' || rolActivo === 'ADMIN';
+  const esOperadorReal = rolReal === 'OPERADOR' || rolActivo === 'OPERADOR';
+  const idPersonaAuth = idPersonaDe(usuarioAutenticado);
+  const listaEstaciones = Array.isArray(estaciones) ? estaciones : [];
+
+  const miEstacion = esOperadorReal && !esAdminReal && idPersonaAuth
+    ? listaEstaciones.find(
+        (est) => est.id_operador != null && Number(est.id_operador) === Number(idPersonaAuth)
+      ) || null
+    : null;
+
+  const idsEstacionesAsignadas = listaEstaciones
+    .filter((est) =>
+      (est.incidentes_asignados || []).some(
+        (id) => Number(id) === Number(incidente.id_incidente)
+      )
+    )
+    .map((est) => Number(est.id_estacion))
+    .filter((id) => Number.isFinite(id));
+  const estacionAsignadaAIncidente = Boolean(miEstacion)
+    ? idsEstacionesAsignadas.includes(Number(miEstacion.id_estacion))
+    : false;
+
+  // El operador despacha solo desde su estación; el administrador puede usar
+  // cualquier estación asignada, pero nunca sin una estación asignada.
+  const idsEstacionesPermitidas = esOperadorReal && !esAdminReal
+    ? estacionAsignadaAIncidente ? [Number(miEstacion.id_estacion)] : []
+    : idsEstacionesAsignadas;
+  const puedeDespacharBrigadas =
+    (esAdminReal || esOperadorReal) && idsEstacionesPermitidas.length > 0;
+  const puedeDespacharRecursos = puedeDespacharBrigadas;
+  const puedeGestionarDespliegue = esAdminReal || !esOperadorReal || puedeDespacharRecursos;
+
   const personas = referencias?.personas || [];
   const zonas = referencias?.zonas || [];
-  const catalogoBrigadas = referencias?.brigadas || [];
   const estacionesGeo = referencias?.estaciones_geo || [];
+  const filtrarBrigadasPorEstacion = esAdminReal || esOperadorReal;
+  const catalogoBrigadas = (referencias?.brigadas || []).filter((b) =>
+    !filtrarBrigadasPorEstacion ||
+    idsEstacionesPermitidas.some((id) => Number(id) === Number(b.id_estacion))
+  );
 
   const coordsZonaIncidente = incidente.id_zona
     ? zonas.find((z) => z.id_zona === incidente.id_zona)?.coordenadas || null
@@ -371,7 +409,6 @@ export function IncidenteDetallePanel({
   const brigadaRecomendada = brigadasDisponibles[0] || null;
 
   const marcaIncidente = `Incidente #${incidente.id_incidente}`;
-  const listaEstaciones = Array.isArray(estaciones) ? estaciones : [];
   const geoPorEstacionId = new Map(
     estacionesGeo.map((e) => [e.id_estacion, e.coordenadas])
   );
@@ -425,17 +462,34 @@ export function IncidenteDetallePanel({
       }))
   );
 
-  const unidadesFiltradasDespacho = estacionFiltroDespacho
-    ? unidadesDisponibles.filter(
-        (u) => String(u.id_estacion ?? '') === String(estacionFiltroDespacho)
+  const esFiltradoPorEstacionesAsignadas = esAdminReal || esOperadorReal;
+  const unidadesDisponiblesParaDespacho = esFiltradoPorEstacionesAsignadas
+    ? unidadesDisponibles.filter((u) =>
+        idsEstacionesPermitidas.some((id) => Number(id) === Number(u.id_estacion))
       )
     : unidadesDisponibles;
-
-  const recursosFiltradosDespacho = estacionFiltroDespacho
-    ? recursosDisponibles.filter(
-        (r) => String(r.id_estacion ?? '') === String(estacionFiltroDespacho)
+  const recursosDisponiblesParaDespacho = esFiltradoPorEstacionesAsignadas
+    ? recursosDisponibles.filter((r) =>
+        idsEstacionesPermitidas.some((id) => Number(id) === Number(r.id_estacion))
       )
     : recursosDisponibles;
+  const estacionesVisibles = esFiltradoPorEstacionesAsignadas
+    ? estacionesOrdenadas.filter((est) =>
+        idsEstacionesPermitidas.some((id) => Number(id) === Number(est.id_estacion))
+      )
+    : estacionesOrdenadas;
+
+  const unidadesFiltradasDespacho = estacionFiltroDespacho
+    ? unidadesDisponiblesParaDespacho.filter(
+        (u) => String(u.id_estacion ?? '') === String(estacionFiltroDespacho)
+      )
+    : unidadesDisponiblesParaDespacho;
+
+  const recursosFiltradosDespacho = estacionFiltroDespacho
+    ? recursosDisponiblesParaDespacho.filter(
+        (r) => String(r.id_estacion ?? '') === String(estacionFiltroDespacho)
+      )
+    : recursosDisponiblesParaDespacho;
 
   const unidadesAsignadas = listaEstaciones.flatMap((est) =>
     (est.unidades || [])
@@ -505,14 +559,14 @@ export function IncidenteDetallePanel({
   }
 
   const bomberoBloqueado =
-    esBombero || usuarioAutenticado?.rol === 'BOMBERO';
+    (esBombero || rolReal === 'BOMBERO') && Boolean(idPersonaAuth);
 
   const bomberoAutenticadoNombre = usuarioAutenticado?.persona
     ? `${usuarioAutenticado.persona.nombres || ''} ${
         usuarioAutenticado.persona.apellidos || ''
       }`.trim()
-    : authPersonaId
-    ? nombrePersona(authPersonaId)
+    : idPersonaAuth
+    ? nombrePersona(idPersonaAuth)
     : usuarioAutenticado?.nombre_usuario || 'Tu cuenta';
 
   const etapaActualIdx = ETAPAS_CICLO.indexOf(incidente.estado);
@@ -565,7 +619,7 @@ export function IncidenteDetallePanel({
   function cancelarEdicionInformeFinal() {
     setEditandoInformeFinal(false);
     if (!bomberoBloqueado) {
-      setIdBombero(authPersonaId ? String(authPersonaId) : '');
+      setIdBombero(idPersonaAuth ? String(idPersonaAuth) : '');
     }
     setAcciones('');
     setObservaciones('');
@@ -576,9 +630,7 @@ export function IncidenteDetallePanel({
   async function handleCrearInforme(e) {
     e.preventDefault();
     const idFinal = bomberoBloqueado
-      ? authPersonaId
-        ? Number(authPersonaId)
-        : null
+      ? Number(idPersonaAuth)
       : Number(idBombero);
     if ((!bomberoBloqueado && !idFinal) || !acciones.trim()) return;
     const payload = {
@@ -602,7 +654,7 @@ export function IncidenteDetallePanel({
       await onCrearInforme(incidente.id_incidente, payload);
     }
     if (!bomberoBloqueado) {
-      setIdBombero(authPersonaId ? String(authPersonaId) : '');
+      setIdBombero(idPersonaAuth ? String(idPersonaAuth) : '');
     }
     setAcciones('');
     setObservaciones('');
@@ -1043,15 +1095,26 @@ export function IncidenteDetallePanel({
             </small>
           </div>
 
-          {esOperadorOAdmin && incidente.estado !== 'CERRADO' ? (() => {
-            const estacionesConBrigadas = estacionesOrdenadas.filter((est) =>
+          {(esOperadorReal || esAdminReal) && !puedeDespacharBrigadas && incidente.estado !== 'CERRADO' ? (
+            <div className="inc-estacion-requerida" role="status">
+              <Icono nombre="alerta" tamano={16} />
+              <span>
+                {esAdminReal
+                  ? 'Este incidente todavía no tiene estaciones asignadas. Asigna una estación antes de despachar brigadas.'
+                  : miEstacion
+                    ? `Tu estación (${miEstacion.nombre}) todavía no está asignada a este incidente. Pide al administrador que la asigne antes de despachar brigadas.`
+                    : 'Tu usuario no está asignado como operador de una estación activa. No puedes despachar brigadas.'}
+              </span>
+            </div>
+          ) : puedeDespacharBrigadas && incidente.estado !== 'CERRADO' ? (() => {
+            const estacionesConBrigadas = estacionesVisibles.filter((est) =>
               brigadasDisponibles.some((b) => b.id_estacion === est.id_estacion)
             );
 
             if (estacionesConBrigadas.length === 0 || brigadasDisponibles.length === 0) {
               return (
                 <div className="inc-empty-filter">
-                  <span>Sin brigadas disponibles en estaciones para despachar.</span>
+                  <span>Sin brigadas disponibles en estaciones asignadas para despachar.</span>
                   {onIrABrigadas && (
                     <button
                       type="button"
@@ -1395,9 +1458,11 @@ export function IncidenteDetallePanel({
             </div>
             );
           })() : (
-            <p className="empty-text">
-              Incidente cerrado — no se permiten nuevos despachos.
-            </p>
+            incidente.estado === 'CERRADO' && (
+              <p className="empty-text">
+                Incidente cerrado — no se permiten nuevos despachos.
+              </p>
+            )
           )}
         </div>
         )}
@@ -1573,8 +1638,8 @@ export function IncidenteDetallePanel({
                 const liberada = b.estado_asignacion === 'LIBERADA';
                 const estAsig = estadoAsignacion(b.estado_asignacion);
                 const esJefeAqui =
-                  Boolean(authPersonaId) &&
-                  meta?.jefe_cuadrilla_id === authPersonaId;
+                  Boolean(idPersonaAuth) &&
+                  Number(meta?.jefe_cuadrilla_id) === Number(idPersonaAuth);
 
                 const unidadesLlevadas = unidadesAsignadas.filter((u) => {
                   const ok = itemPerteneceABrigada(u, b, meta);
@@ -1686,6 +1751,38 @@ export function IncidenteDetallePanel({
 
               return (
                 <div className="list-stack">
+                  {estacionesVisibles.length > 0 && onAbrirEstacion && (
+                    <div className="inc-estaciones-chips">
+                      {estacionesVisibles.map((est) => {
+                        const dispU = Number(
+                          est.unidades_disponibles ??
+                            (est.unidades || []).filter(
+                              (u) => u.estado === 'DISPONIBLE' && !u.dada_de_baja
+                            ).length
+                        );
+                        const asignada = (est.incidentes_asignados || []).some(
+                          (id) => Number(id) === Number(incidente.id_incidente)
+                        );
+                        return (
+                          <button
+                            key={est.id_estacion}
+                            type="button"
+                            className="inc-estacion-chip"
+                            onClick={() => onAbrirEstacion(est.id_estacion, incidente.id_incidente)}
+                            title={`Ver ficha de ${est.nombre}${asignada ? ' (asignada a este incidente)' : ''}`}
+                          >
+                            <Icono nombre="estacion" tamano={14} />
+                            <span>{est.nombre}{asignada ? ' · asignada' : ''}</span>
+                            <small>
+                              {est.distanciaKm != null ? `~${est.distanciaKm} km · ` : ''}
+                              {dispU} en base
+                            </small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {brigadas.length === 0 ? (
                     <p className="empty-text">Sin brigadas despachadas todavía.</p>
                   ) : (

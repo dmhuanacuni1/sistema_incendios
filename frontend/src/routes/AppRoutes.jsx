@@ -21,6 +21,9 @@ import ZonasRiesgoPage from "../pages/zonas/ZonasRiesgoPage";
 import { IncidentesPage } from "../pages/incidentes/IncidentesPage";
 import HistorialAlertasPage from "../pages/alertas/HistorialAlertasPage";
 import MisAlertasPage from "../pages/alertas/MisAlertasPage";
+import EstadisticasPage from "../pages/estadisticas/EstadisticasPage";
+import ReportesBajasPage from "../pages/reportes/ReportesBajasPage";
+import ReporteAtencionEstacionesPage from "../pages/reportes/ReporteAtencionEstacionesPage";
 
 function PantallaCarga() {
   return <p className="cuenta estado-pantalla">Comprobando sesión…</p>;
@@ -75,6 +78,18 @@ export default function AppRoutes() {
       <Route path="/recursos/estaciones/nueva" element={<RutaPrivada soloAdmin><FrmRegEstacion /></RutaPrivada>} />
       <Route path="/recursos/unidades/nueva" element={<RutaPrivada soloAdmin><FrmRegUnidadRecurso /></RutaPrivada>} />
       <Route path="/recursos/consultar" element={<RutaPrivada roles={ROLES_OPERATIVOS}><ConsultaRecursosPage /></RutaPrivada>} />
+      <Route
+        path="/reportes/bajas"
+        element={<RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}><ReportesBajasPage /></RutaPrivada>}
+      />
+      <Route
+        path="/reportes/atencion-estaciones"
+        element={
+          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}>
+            <ReporteAtencionEstacionesPage />
+          </RutaPrivada>
+        }
+      />
 
       {/* Iteración 3: Gestión de Brigadas. */}
       <Route path="/brigadas" element={<RutaPrivada roles={ROLES_OPERATIVOS}><BrigadasPage /></RutaPrivada>} />
@@ -107,6 +122,15 @@ export default function AppRoutes() {
       <Route path="/usuarios" element={<RutaPrivada soloAdmin><UsuariosPage /></RutaPrivada>} />
       <Route path="/incidentes" element={<IncidentesPage />} />
       <Route path="/emergencia" element={<IncidentesPage />} />
+      {/* Iteracion 7: Estadisticas e Informes. */}
+<Route
+  path="/estadisticas"
+  element={
+    <RutaPrivada soloAdmin>
+      <EstadisticasPage />
+    </RutaPrivada>
+  }
+/>
 
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

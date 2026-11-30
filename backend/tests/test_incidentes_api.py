@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app import create_app
 from app.config.database import db
 from app.models.estacion import Estacion
+from app.models.gestion_recursos import EstacionIncidente
 from app.models.referencias import (
     AlertaPreventivaRef,
     BrigadaMiembroRef,
@@ -21,6 +23,7 @@ from app.models.referencias import (
     PersonaRef,
     ZonaRiesgoRef,
 )
+from app.utils import esquema_compat
 
 
 class IncidentesModuleTestCase(unittest.TestCase):
@@ -37,6 +40,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
         self.ctx = self.app.app_context()
         self.ctx.push()
         db.create_all()
+        esquema_compat.inicializar()
         self._seed_referencias()
 
     def tearDown(self) -> None:
@@ -89,6 +93,17 @@ class IncidentesModuleTestCase(unittest.TestCase):
                     id_estacion=1,
                 ),
             ]
+        )
+        db.session.commit()
+
+    def _asignar_estacion(self, id_incidente, id_estacion=1) -> None:
+        db.session.add(
+            EstacionIncidente(
+                id_estacion=id_estacion,
+                id_incidente=id_incidente,
+                fecha_atencion=datetime.now(timezone.utc),
+                rol="ESTACION_ASIGNADA",
+            )
         )
         db.session.commit()
 
@@ -151,6 +166,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
         incidente = inc_resp.get_json()["data"]
         id_inc = incidente["id_incidente"]
         self.assertEqual(incidente["estado"], "ACTIVO")
+        self._asignar_estacion(id_inc)
 
         # El aviso asociado debe pasar a ATENDIDO
         aviso_check = self.client.get(f"/api/avisos/{id_aviso}").get_json()["data"]
@@ -270,6 +286,8 @@ class IncidentesModuleTestCase(unittest.TestCase):
             "/api/incidentes",
             json={"ubicacion": "Sector B", "gravedad": "MEDIA"},
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc1)
+        self._asignar_estacion(inc2)
 
         # Clasificar/actualizar gravedad y zona del incidente 1
         upd = self.client.patch(
@@ -337,6 +355,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
         inc_data = inc_resp.get_json()["data"]
         self.assertEqual(inc_data["id_zona"], 1)
         id_inc = inc_data["id_incidente"]
+        self._asignar_estacion(id_inc)
 
         # 3. Asignar brigada 1 (ACTIVA)
         self.assertEqual(
@@ -588,6 +607,8 @@ class IncidentesModuleTestCase(unittest.TestCase):
                 "gravedad": "ALTA",
             },
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc_tunari, 1)
+        self._asignar_estacion(inc_tunari, 2)
 
         # Referencias enriquecidas
         refs = self.client.get("/api/incidentes/referencias").get_json()["data"]
@@ -617,6 +638,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
             "/api/incidentes",
             json={"ubicacion": "Valle Alto", "gravedad": "MEDIA"},
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc_otro, 2)
         self.assertEqual(
             self.client.post(
                 f"/api/incidentes/{inc_otro}/brigadas", json={"id_brigada": 3}
@@ -772,6 +794,8 @@ class IncidentesModuleTestCase(unittest.TestCase):
             "/api/incidentes",
             json={"ubicacion": "Ladera Sacaba", "gravedad": "MEDIA"},
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc_a)
+        self._asignar_estacion(inc_b)
 
         # 1. Al asignar brigada ACTIVA -> debe pasar a EN_OPERACION en brigadas
         asig_a = self.client.post(
