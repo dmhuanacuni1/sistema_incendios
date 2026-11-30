@@ -187,7 +187,7 @@ export function AvisosPanel({
       const coords = await getBrowserGps();
       onGpsCaptured?.({ lat: coords.lat, lng: coords.lng });
       setGpsStatus(
-        `GPS capturado: ${coords.lat}, ${coords.lng}${
+        `Ubicación GPS capturada correctamente${
           coords.accuracy ? ` (±${coords.accuracy}m)` : ''
         }`
       );
@@ -400,7 +400,7 @@ export function AvisosPanel({
           <div className="item-actions">
             {pickedPoint && !mostrarRegistro && (
               <span className="geo-chip">
-                📍 Pin activo: {pickedPoint.lat}, {pickedPoint.lng}
+                📍 Ubicación marcada en el mapa
               </span>
             )}
             <button
@@ -545,10 +545,7 @@ export function AvisosPanel({
               {pickedPoint && (
                 <div className="geo-chip" style={{ justifyContent: 'space-between' }}>
                   <span>
-                    Coordenadas seleccionadas:{' '}
-                    <strong>
-                      {pickedPoint.lat}, {pickedPoint.lng}
-                    </strong>
+                    <strong>📍 Ubicación marcada en el mapa</strong>
                   </span>
                   {onLimpiarPunto && (
                     <button

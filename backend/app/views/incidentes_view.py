@@ -88,6 +88,26 @@ def serialize_incidente_brigada(asignacion: IncidenteBrigada) -> dict[str, Any]:
     }
 
 
+MARCADOR_INFORME_FINAL = "[INFORME_FINAL]"
+
+
+def es_informe_final(informe: InformeBombero) -> bool:
+    """Indica si el informe corresponde al informe final consolidado por comando."""
+    obs = (informe.observaciones or "").lstrip()
+    return obs.startswith(MARCADOR_INFORME_FINAL)
+
+
+def limpiar_observaciones_informe(observaciones: str | None) -> str | None:
+    """Elimina el marcador interno [INFORME_FINAL] antes de exponer observaciones."""
+    if observaciones is None:
+        return None
+    texto = observaciones.lstrip()
+    if texto.startswith(MARCADOR_INFORME_FINAL):
+        resto = texto[len(MARCADOR_INFORME_FINAL) :].lstrip(" \t\r\n")
+        return resto or None
+    return observaciones
+
+
 def serialize_informe_bombero(informe: InformeBombero) -> dict[str, Any]:
     """Serializa un InformeBombero a diccionario JSON-safe."""
     return {
@@ -96,8 +116,9 @@ def serialize_informe_bombero(informe: InformeBombero) -> dict[str, Any]:
         "id_bombero": informe.id_bombero,
         "fecha_hora": _iso(informe.fecha_hora),
         "acciones": informe.acciones,
-        "observaciones": informe.observaciones,
+        "observaciones": limpiar_observaciones_informe(informe.observaciones),
         "evidencia": informe.evidencia,
+        "es_final": es_informe_final(informe),
         "created_at": _iso(informe.created_at),
     }
 

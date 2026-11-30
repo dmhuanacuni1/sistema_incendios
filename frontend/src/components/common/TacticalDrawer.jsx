@@ -87,18 +87,10 @@ export function TacticalDrawer({
         <div className="tac-drawer-title-block">
           <h3>{cabecera.titulo}</h3>
           <p className="tac-drawer-location">
-            📍{' '}
-            {modoCiudadano
-              ? limpiarUbicacionCiudadano(cabecera.ubicacion)
-              : cabecera.ubicacion}
+            📍 {limpiarUbicacionCiudadano(cabecera.ubicacion)}
           </p>
           <div className="tac-drawer-submeta">
             <span>{cabecera.subtitulo}</span>
-            {!modoCiudadano && cabecera.lat != null && cabecera.lng != null && (
-              <code>
-                {Number(cabecera.lat).toFixed(4)}, {Number(cabecera.lng).toFixed(4)}
-              </code>
-            )}
           </div>
           {cabecera.descripcion && (
             <p className="tac-drawer-desc">{cabecera.descripcion}</p>
