@@ -979,9 +979,7 @@ export function TacticalMap({
               className="btn-secondary"
               onClick={() => onPickPoint?.(null)}
             >
-              {modoCiudadano
-                ? 'Quitar marcador'
-                : `Limpiar pin (${pickedPoint.lat}, ${pickedPoint.lng})`}
+              Quitar marcador
             </button>
           )}
         </div>
@@ -1083,8 +1081,7 @@ export function TacticalMap({
                   <strong>
                     🎯 Zona Triangulada #{grp.id_grupo}: {grp.cantidad_avisos} alarmas cercanas agrupadas
                   </strong>{' '}
-                  — {grp.zona_sugerida?.nombre || 'Sector detectado'} (Centroide:{' '}
-                  {grp.centroide.lat}, {grp.centroide.lng} · ±{grp.radio_dispersion_km} km)
+                  — {grp.zona_sugerida?.nombre || 'Sector detectado'} (±{grp.radio_dispersion_km} km)
                 </div>
               </div>
               <div className="item-actions">
@@ -1277,15 +1274,11 @@ export function TacticalMap({
             )}
           </div>
           <div className="hud-coords">
-            {modoCiudadano
-              ? pickedPoint
-                ? 'Ubicación marcada en el mapa'
-                : 'Toca el mapa para marcar el lugar'
-              : cursorCoords
-              ? `Cursor: ${cursorCoords.lat.toFixed(4)}, ${cursorCoords.lng.toFixed(4)}`
-              : pickedPoint
-              ? `Pin activo: ${pickedPoint.lat}, ${pickedPoint.lng}`
-              : 'Mueve el cursor o haz clic en un foco'}
+            {pickedPoint
+              ? 'Ubicación marcada en el mapa'
+              : modoCiudadano
+              ? 'Toca el mapa para marcar el lugar'
+              : 'Haz clic en un foco o marca el lugar'}
           </div>
         </div>
       </div>

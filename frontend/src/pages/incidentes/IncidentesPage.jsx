@@ -640,7 +640,8 @@ export function IncidentesPage() {
       setMostrarFormIncidente(false);
       await Promise.all([cargarIncidentes(), cargarResumen()]);
       setSelectedId(res.data.id_incidente);
-      notify(`Incidente #${res.data.id_incidente} creado`);
+      setVistaActiva('detalle');
+      notify(`Incidente #${res.data.id_incidente} creado — listo para despachar`);
     });
   }
 
@@ -793,6 +794,63 @@ export function IncidentesPage() {
     });
   }
 
+  async function handleDespacharLote(
+    idIncidente,
+    { brigadasIds = [], unidades = [], recursos = [], ubicacionInc = '' }
+  ) {
+    if (
+      brigadasIds.length === 0 &&
+      unidades.length === 0 &&
+      recursos.length === 0
+    ) {
+      return;
+    }
+    await run(async () => {
+      const refUbic = ubicacionInc || 'Emergencia activa';
+      const tagBrigadas =
+        brigadasIds.length > 0 ? ` [Brigadas: ${brigadasIds.join(',')}]` : '';
+      const motivoUnidad = `Despachada a Incidente #${idIncidente}${tagBrigadas} — ${refUbic}`;
+      const motivoRecurso = `Asignado a Incidente #${idIncidente}${tagBrigadas} — ${refUbic}`;
+
+      for (const idBrigada of brigadasIds) {
+        await despachoBrigadasService.asignar(idIncidente, {
+          id_brigada: Number(idBrigada),
+        });
+      }
+      await Promise.all([
+        ...unidades.map((u) =>
+          estacionesService.cambiarEstado(
+            'unidad',
+            u.id_registro,
+            'EN_MISION',
+            motivoUnidad
+          )
+        ),
+        ...recursos.map((r) =>
+          estacionesService.cambiarEstado(
+            'recurso',
+            r.id_registro,
+            'EN_USO',
+            motivoRecurso
+          )
+        ),
+      ]);
+
+      await Promise.all([
+        cargarDetalle(idIncidente),
+        cargarResumen(),
+        cargarReferencias(),
+        cargarEstaciones(),
+      ]);
+
+      const partes = [];
+      if (brigadasIds.length > 0) partes.push(`${brigadasIds.length} brigada(s)`);
+      if (unidades.length > 0) partes.push(`${unidades.length} unidad(es)`);
+      if (recursos.length > 0) partes.push(`${recursos.length} recurso(s)`);
+      notify(`Despacho enviado al Incidente #${idIncidente}: ${partes.join(', ')}`);
+    });
+  }
+
   async function handleDespacharUnidad(idIncidente, unidad, ubicacionInc) {
     await run(async () => {
       const motivo = `Despachada a Incidente #${idIncidente} — ${ubicacionInc || 'Emergencia activa'}`;
@@ -851,7 +909,15 @@ export function IncidentesPage() {
     await run(async () => {
       await informesBomberoService.crear(idIncidente, data);
       await Promise.all([cargarDetalle(idIncidente), cargarResumen()]);
-      notify('Informe de bombero registrado');
+      notify('Informe registrado');
+    });
+  }
+
+  async function handleActualizarInforme(idIncidente, idInforme, data) {
+    await run(async () => {
+      await informesBomberoService.actualizar(idIncidente, idInforme, data);
+      await Promise.all([cargarDetalle(idIncidente), cargarResumen()]);
+      notify('Informe final actualizado');
     });
   }
 
@@ -1423,9 +1489,9 @@ export function IncidentesPage() {
                             ({grp.zona_sugerida?.nombre || 'Sector detectado por GPS'})
                           </div>
                           <p className="item-desc">
-                            Centroide triangulado:{' '}
+                            Zona triangulada:{' '}
                             <b>
-                              {grp.centroide.lat}, {grp.centroide.lng}
+                              {grp.zona_sugerida?.nombre || 'Sector detectado'}
                             </b>{' '}
                             · Dispersión: <b>±{grp.radio_dispersion_km} km</b> · Avisos incluidos:{' '}
                             {grp.ids_avisos.map((id) => `#${id}`).join(', ')}
@@ -1971,11 +2037,13 @@ export function IncidentesPage() {
                 onAsignarBrigada={handleAsignarBrigada}
                 onCambiarEstadoBrigada={handleCambiarEstadoBrigada}
                 onDespacharCombo={handleDespacharCombo}
+                onDespacharLote={handleDespacharLote}
                 onDespacharUnidad={handleDespacharUnidad}
                 onRetornarUnidad={handleRetornarUnidad}
                 onMovilizarRecurso={handleMovilizarRecurso}
                 onLiberarRecurso={handleLiberarRecurso}
                 onCrearInforme={handleCrearInforme}
+                onActualizarInforme={handleActualizarInforme}
                 onGuardarEvaluacion={handleGuardarEvaluacion}
               />
             </div>
