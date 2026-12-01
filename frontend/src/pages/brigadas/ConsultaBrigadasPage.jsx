@@ -135,6 +135,7 @@ export default function ConsultaBrigadasPage() {
                   <th>Estado</th>
                   <th>Disponibilidad</th>
                   <th>Integrantes</th>
+                  <th>Cupo (mín./máx.)</th>
                   <th>Motivo</th>
                   <th />
                 </tr>
@@ -150,9 +151,23 @@ export default function ConsultaBrigadasPage() {
                       </span>
                     </td>
                     <td data-etiqueta="Disponibilidad">
-                      {brigada.disponible ? "Disponible" : "No disponible"}
+                      {brigada.disponible ? (
+                        "Disponible"
+                      ) : (
+                        <>
+                          No disponible
+                          {brigada.motivo_no_disponible && (
+                            <small className="bg-motivo-no-disponible">
+                              {brigada.motivo_no_disponible}
+                            </small>
+                          )}
+                        </>
+                      )}
                     </td>
                     <td data-etiqueta="Integrantes">{brigada.total_miembros}</td>
+                    <td data-etiqueta="Cupo">
+                      {brigada.min_integrantes} / {brigada.max_integrantes}
+                    </td>
                     <td data-etiqueta="Motivo">{brigada.motivo_estado || "-"}</td>
                     <td>
                       <div className="bg-tabla-acciones">
