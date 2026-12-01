@@ -111,6 +111,49 @@ def _motivo(data, estado, estado_anterior=None):
     return valor or None
 
 
+def _cupo(data, ocupados_actuales=0):
+    """Valida min_integrantes / max_integrantes de una brigada."""
+    def numero(campo, etiqueta, defecto):
+        valor = data.get(campo, defecto)
+        if valor is None or (isinstance(valor, str) and not valor.strip()):
+            return defecto
+        if isinstance(valor, bool):
+            raise ErrorModulo(f"{etiqueta}: debe ser un número entero", campo)
+        try:
+            return int(valor)
+        except (TypeError, ValueError):
+            raise ErrorModulo(f"{etiqueta}: debe ser un número entero", campo)
+
+    minimo = numero("min_integrantes", "Mínimo de integrantes", 5)
+    maximo = numero("max_integrantes", "Máximo de integrantes", 10)
+    if minimo < 5:
+        raise ErrorModulo(
+            "Mínimo: una cuadrilla operativa necesita al menos 5 integrantes",
+            "min_integrantes",
+        )
+    if maximo > 10:
+        raise ErrorModulo("Máximo: una cuadrilla admite hasta 10 integrantes", "max_integrantes")
+    if maximo < minimo:
+        raise ErrorModulo("Máximo: debe ser mayor o igual al mínimo", "max_integrantes")
+    if maximo < ocupados_actuales:
+        raise ErrorModulo(
+            f"Máximo: no puede ser menor a los {ocupados_actuales} integrantes actuales",
+            "max_integrantes",
+        )
+    return minimo, maximo
+
+
+def _cupo_ocupado(id_brigada):
+    total = db.session.execute(
+        text(
+            "select count(*) from brigada_miembros "
+            "where id_brigada = :id and estado in ('ACTIVO', 'PENDIENTE')"
+        ),
+        {"id": id_brigada},
+    ).scalar_one()
+    return total
+
+
 def _brigada_desde(id_brigada):
     brigada = db.session.get(Brigada, id_brigada)
     if brigada is None:
@@ -146,13 +189,36 @@ def _total_miembros(id_brigada):
     return BrigadaMiembro.query.filter_by(id_brigada=id_brigada, estado="ACTIVO").count()
 
 
+def _motivo_no_disponible(brigada, total):
+    if brigada.estado != "ACTIVA":
+        return f"Estado {brigada.estado}, no está activa"
+    if total < brigada.min_integrantes:
+        return (
+            f"Faltan {brigada.min_integrantes - total} integrantes "
+            f"(mínimo {brigada.min_integrantes})"
+        )
+    if _tiene_asignacion_activa(brigada.id_brigada):
+        return "Tiene una asignación de incidente abierta"
+    return None
+
+
+def _es_disponible(brigada, total):
+    return (
+        brigada.estado == "ACTIVA"
+        and total >= brigada.min_integrantes
+        and not _tiene_asignacion_activa(brigada.id_brigada)
+    )
+
+
 def _serializar(brigada, estacion=None):
+    total = _total_miembros(brigada.id_brigada)
+    disponible = _es_disponible(brigada, total)
     return brigada_a_dict(
         brigada,
         estacion=estacion,
-        total_miembros=_total_miembros(brigada.id_brigada),
-        disponible=brigada.estado == "ACTIVA"
-        and not _tiene_asignacion_activa(brigada.id_brigada),
+        total_miembros=total,
+        disponible=disponible,
+        motivo_no_disponible=None if disponible else _motivo_no_disponible(brigada, total),
     )
 
 
@@ -240,6 +306,7 @@ def crear_brigada(data, usuario):
     estacion = _estacion_desde(data)
     estado = normalizar_estado(data.get("estado") or "ACTIVA")
     motivo = _motivo(data, estado)
+    minimo, maximo = _cupo(data)
 
     repetida = (
         Brigada.query.filter(db.func.lower(Brigada.nombre) == nombre.lower()).first()
@@ -251,6 +318,8 @@ def crear_brigada(data, usuario):
         nombre=nombre,
         estado=estado,
         motivo_estado=motivo,
+        min_integrantes=minimo,
+        max_integrantes=maximo,
         id_estacion=estacion.id_estacion,
     )
     db.session.add(brigada)
@@ -269,6 +338,7 @@ def editar_brigada(id_brigada, data, usuario):
     brigada = _brigada_desde(id_brigada)
     nombre = texto(data, "nombre", "Nombre", 100)
     estacion = _estacion_desde(data)
+    minimo, maximo = _cupo(data, _cupo_ocupado(id_brigada))
 
     repetida = (
         Brigada.query.filter(db.func.lower(Brigada.nombre) == nombre.lower())
@@ -280,6 +350,8 @@ def editar_brigada(id_brigada, data, usuario):
 
     brigada.nombre = nombre
     brigada.id_estacion = estacion.id_estacion
+    brigada.min_integrantes = minimo
+    brigada.max_integrantes = maximo
     brigada.updated_at = db.func.now()
     try:
         db.session.commit()
@@ -434,8 +506,7 @@ def mis_brigadas(usuario):
                 "rol_en_brigada": miembro.rol_en_brigada,
                 "fecha_incorporacion": _fecha(miembro.fecha_incorporacion),
                 "estado_brigada": brigada.estado,
-                "disponible": brigada.estado == "ACTIVA"
-                and not _tiene_asignacion_activa(brigada.id_brigada),
+                "disponible": _es_disponible(brigada, _total_miembros(brigada.id_brigada)),
             }
         )
     return resultado
@@ -568,6 +639,13 @@ def asignar_miembros(id_brigada, data, usuario):
             db.session.add(integrante)
         invitaciones.append((integrante, candidato, rol))
         ocupados[id_persona] = id_brigada
+
+    if _cupo_ocupado(id_brigada) + len(invitaciones) > brigada.max_integrantes:
+        raise ErrorModulo(
+            f"Cupo: {brigada.nombre} admite como máximo "
+            f"{brigada.max_integrantes} integrantes",
+            "miembros",
+        )
 
     etiqueta_rol = {
         "JEFE_CUADRILLA": "Jefe de cuadrilla",
@@ -705,6 +783,16 @@ def confirmar_recepcion(id_incidente, id_brigada, usuario):
         raise ErrorModulo(
             "Solo el jefe de cuadrilla de esta brigada puede confirmar la recepción",
             codigo=403,
+        )
+
+    brigada = db.session.get(Brigada, id_brigada)
+    total = _total_miembros(id_brigada)
+    if brigada is not None and total < brigada.min_integrantes:
+        raise ErrorModulo(
+            f"La brigada no cumple el mínimo de {brigada.min_integrantes} integrantes "
+            f"({total} activos); no se puede confirmar la recepción",
+            "integrantes",
+            409,
         )
 
     fila = db.session.execute(

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { incidentesService } from '../../services/incidentesService';
 import { haversineKm } from '../../utils/tacticalMapHelpers';
 
 const MAPA_URGENCIA_GRAVEDAD = {
@@ -51,6 +52,8 @@ export function ValidarClasificarModal({
   const [idZona, setIdZona] = useState('');
   const [ubicacion, setUbicacion] = useState('');
   const [fotoAmpliada, setFotoAmpliada] = useState(false);
+  const [meteoData, setMeteoData] = useState(null);
+  const [meteoLoading, setMeteoLoading] = useState(false);
 
   const esGrupo = objetivo?.tipo === 'grupo';
   const aviso = objetivo?.tipo === 'aviso' ? objetivo.aviso : null;
@@ -101,12 +104,44 @@ export function ValidarClasificarModal({
     for (const f of focosSatelitales) {
       if (!f.coordenadas) continue;
       const d = Number(haversineKm(coordsObjetivo, f.coordenadas).toFixed(2));
-      if (d <= 3 && (!mejor || d < mejor.distKm)) {
+      if (d <= 5 && (!mejor || d < mejor.distKm)) {
         mejor = { foco: f, distKm: d };
       }
     }
     return mejor;
   }, [coordsObjetivo, focosSatelitales]);
+
+  useEffect(() => {
+    let cancelado = false;
+    if (!objetivo || !coordsObjetivo || coordsObjetivo.lat == null || coordsObjetivo.lng == null) {
+      setMeteoData(null);
+      setMeteoLoading(false);
+      return () => {
+        cancelado = true;
+      };
+    }
+    setMeteoLoading(true);
+    incidentesService
+      .meteoPunto(coordsObjetivo.lat, coordsObjetivo.lng)
+      .then((res) => {
+        if (!cancelado) {
+          setMeteoData(res?.data || null);
+        }
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setMeteoData(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelado) {
+          setMeteoLoading(false);
+        }
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [objetivo, coordsObjetivo?.lat, coordsObjetivo?.lng]);
 
   useEffect(() => {
     if (!objetivo) return;
@@ -138,7 +173,7 @@ export function ValidarClasificarModal({
         (z) => z.distanciaKm != null && z.distanciaKm <= 25
       );
       setIdZona(masCercana ? String(masCercana.id_zona) : '');
-      setUbicacion(av.ubicacion || '');
+      setUbicacion(av.ubicacion_legible || av.ubicacion || '');
     }
   }, [objetivo, zonasConDistancia]);
 
@@ -158,6 +193,7 @@ export function ValidarClasificarModal({
       gravedad,
       id_zona: idZona ? Number(idZona) : null,
       ubicacion: ubicacion.trim(),
+      ...(coordsObjetivo ? { lat: coordsObjetivo.lat, lng: coordsObjetivo.lng } : {}),
     });
   }
 
@@ -215,16 +251,11 @@ export function ValidarClasificarModal({
                     </span>
                   )}
                   {aviso.alerta_sla && (
-                    <span className="badge badge-danger">SLA &gt;15m</span>
+                    <span className="badge badge-danger">Atrasado (+15 min)</span>
                   )}
                 </>
               )}
             </div>
-            {coordsObjetivo && (
-              <code className="inc-coords-pill">
-                {coordsObjetivo.lat}, {coordsObjetivo.lng}
-              </code>
-            )}
           </div>
 
           <p className="inc-evidence-loc">
@@ -233,7 +264,7 @@ export function ValidarClasificarModal({
               ? `${grupo.zona_sugerida?.nombre || 'Sector GPS'} · Avisos: ${grupo.ids_avisos
                   .map((id) => `#${id}`)
                   .join(', ')}`
-              : aviso.ubicacion}
+              : aviso.ubicacion_legible || aviso.ubicacion}
           </p>
 
           {!esGrupo && aviso.descripcion && (
@@ -267,7 +298,8 @@ export function ValidarClasificarModal({
           <div className="inc-nearby-alert">
             <div>
               <strong>Posible incidente ya activo a {incCercano.distKm} km:</strong>{' '}
-              Incidente #{incCercano.inc.id_incidente} — {incCercano.inc.ubicacion} (
+              Incidente #{incCercano.inc.id_incidente} —{' '}
+              {incCercano.inc.ubicacion_legible || incCercano.inc.ubicacion} (
               {incCercano.inc.estado} / {incCercano.inc.gravedad})
             </div>
             <button
@@ -281,22 +313,88 @@ export function ValidarClasificarModal({
           </div>
         )}
 
-        {focoSatCercano && (
-          <div className="inc-satelite-evidence" role="status">
-            <strong>
-              🛰️ Anomalía térmica NASA FIRMS detectada a {focoSatCercano.distKm} km
-            </strong>
-            <span>
-              Sensor {focoSatCercano.foco.sensor} · Potencia{' '}
-              <b>{focoSatCercano.foco.frp_mw} MW</b> · Temp. brillo{' '}
-              <b>
-                {focoSatCercano.foco.temperatura_brillo_c ?? '—'} °C
-              </b>{' '}
-              · Confianza <b>{focoSatCercano.foco.confianza}</b>
-              {focoSatCercano.foco.es_simulado ? ' (Pasada Demo)' : ''}
-            </span>
+        <div className="inc-tactical-verify-grid" aria-label="Contraste táctico satelital y meteorológico">
+          <div
+            className={`inc-verify-card ${
+              focoSatCercano ? 'is-sat-hit' : 'is-sat-neutral'
+            }`}
+          >
+            <div className="inc-verify-head">
+              <strong>🛰️ Satélite NASA FIRMS</strong>
+              <span className={`inc-verify-pill ${focoSatCercano ? 'is-hit' : 'is-neutral'}`}>
+                {focoSatCercano
+                  ? `Confirmado a ${focoSatCercano.distKm} km`
+                  : 'Sin anomalía cercana'}
+              </span>
+            </div>
+            {focoSatCercano ? (
+              <div className="inc-verify-body">
+                <span>
+                  Sensor <b>{focoSatCercano.foco.sensor}</b> · Potencia{' '}
+                  <b>{focoSatCercano.foco.frp_mw} MW</b> · Temp. brillo{' '}
+                  <b>{focoSatCercano.foco.temperatura_brillo_c ?? '—'} °C</b> · Confianza{' '}
+                  <b>{focoSatCercano.foco.confianza}</b>
+                  {focoSatCercano.foco.es_simulado ? ' (Demo)' : ''}
+                </span>
+              </div>
+            ) : (
+              <p className="inc-verify-note">
+                No figura foco térmico a ≤ 5 km en la última pasada satelital. Un fuego recién iniciado puede aún no ser visible desde órbita; contraste con la evidencia ciudadana y el clima actual.
+              </p>
+            )}
           </div>
-        )}
+
+          <div
+            className={`inc-verify-card is-meteo ${
+              meteoData?.disponible && meteoData.puntos_30_30_30 >= 2 ? 'is-meteo-high' : ''
+            }`}
+          >
+            <div className="inc-verify-head">
+              <strong>🌬️ Clima en Vivo (Open-Meteo)</strong>
+              {meteoData?.disponible && (
+                <span
+                  className={`inc-verify-pill sev-${(
+                    meteoData.nivel_riesgo_meteo || 'bajo'
+                  ).toLowerCase()}`}
+                >
+                  30-30-30: {meteoData.nivel_riesgo_meteo}
+                </span>
+              )}
+            </div>
+            {!coordsObjetivo ? (
+              <p className="inc-verify-note">
+                Este aviso no incluye punto geográfico para consultar meteorología puntual.
+              </p>
+            ) : meteoLoading ? (
+              <p className="inc-verify-note">Consultando condiciones meteorológicas en el punto...</p>
+            ) : meteoData?.disponible ? (
+              <div className="inc-verify-body">
+                <div className="inc-meteo-chips">
+                  <span>🌡️ <b>{meteoData.temperatura_c} °C</b></span>
+                  <span>💧 <b>{meteoData.humedad_pct}%</b></span>
+                  <span>
+                    💨 <b>{meteoData.viento_kmh} km/h</b>
+                    {meteoData.rafagas_kmh != null && meteoData.rafagas_kmh > meteoData.viento_kmh
+                      ? ` (ráf. ${meteoData.rafagas_kmh})`
+                      : ''}
+                  </span>
+                  {meteoData.precipitacion_mm > 0 && (
+                    <span>🌧️ <b>{meteoData.precipitacion_mm} mm</b></span>
+                  )}
+                </div>
+                {meteoData.direccion_viento_cardinal && meteoData.propaga_hacia && (
+                  <p className="inc-verify-wind">
+                    🧭 Viento del <b>{meteoData.direccion_viento_cardinal}</b> ({meteoData.direccion_viento_grados}°) → empuja el frente hacia el <b>{meteoData.propaga_hacia}</b>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="inc-verify-note">
+                Lectura en vivo de Open-Meteo no disponible en este momento; puedes apoyarte en la telemetría de la zona de riesgo inferior.
+              </p>
+            )}
+          </div>
+        </div>
 
         <form className="form-stack" onSubmit={handleSubmit}>
           {/* 2. Selector visual de Gravedad */}

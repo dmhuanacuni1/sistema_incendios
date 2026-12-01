@@ -8,12 +8,14 @@ from app.services.evaluacion_dano_service import EvaluacionDanoService
 from app.services.firms_service import FirmsService
 from app.services.incidente_service import IncidenteService
 from app.services.informe_bombero_service import InformeBomberoService
+from app.services.meteo_service import MeteoService
 from app.services.referencias_service import (
     ReferenciaValidatorProtocol,
     SQLAlchemyReferenciaValidator,
 )
 from app.utils.validators import require_non_empty_str
 from app.views.incidentes_view import (
+    es_informe_final,
     serialize_evaluacion_dano,
     serialize_incidente,
     serialize_incidente_brigada,
@@ -35,6 +37,7 @@ class IncidentesController:
         evaluacion_service: EvaluacionDanoService | None = None,
         referencias_service: ReferenciaValidatorProtocol | None = None,
         firms_service: FirmsService | None = None,
+        meteo_service: MeteoService | None = None,
         alertas_service: AlertasService | None = None,  # <-- INYECCIÓN
     ) -> None:
         self._incidentes = incidente_service or IncidenteService()
@@ -43,6 +46,7 @@ class IncidentesController:
         self._evaluaciones = evaluacion_service or EvaluacionDanoService()
         self._referencias = referencias_service or SQLAlchemyReferenciaValidator()
         self._firms = firms_service or FirmsService()
+        self._meteo = meteo_service or MeteoService()
         self._alertas = alertas_service or AlertasService()  # <-- INSTANCIA
 
     def listar(self):
@@ -162,6 +166,17 @@ class IncidentesController:
             message="Anomalías térmicas satelitales NASA FIRMS",
         )
 
+    def meteo_punto(self):
+        lat = request.args.get("lat")
+        lng = request.args.get("lng")
+        if lat is None or lng is None:
+            raise ValidationError("Los parámetros 'lat' y 'lng' son obligatorios")
+        resultado = self._meteo.consultar_punto(lat, lng)
+        return success_response(
+            data=resultado,
+            message="Condiciones meteorológicas en vivo Open-Meteo",
+        )
+
     def expediente(self, id_incidente: int):
         return success_response(
             data=self._incidentes.obtener_expediente(id_incidente),
@@ -231,13 +246,29 @@ class IncidentesController:
         usuario = getattr(g, "usuario", None)
         if usuario is not None:
             rol_nombre = getattr(getattr(usuario, "rol", None), "nombre_rol", None)
-            if rol_nombre == "BOMBERO" or payload.get("id_bombero") is None:
+            if rol_nombre == "BOMBERO":
                 payload["id_bombero"] = usuario.id_persona
+                payload["es_final"] = False
+                payload.pop("evaluacion_danos", None)
+            else:
+                payload["es_final"] = True
+                if payload.get("id_bombero") is None:
+                    payload["id_bombero"] = usuario.id_persona
         informe = self._informes.crear_informe(id_incidente, payload)
         return success_response(
             data=serialize_informe_bombero(informe),
-            message="Informe de bombero registrado",
+            message="Informe final registrado"
+            if es_informe_final(informe)
+            else "Informe de bombero registrado",
             status_code=201,
+        )
+
+    def actualizar_informe(self, id_incidente: int, id_informe: int):
+        payload = dict(request.get_json(silent=True) or {})
+        informe = self._informes.actualizar_informe(id_incidente, id_informe, payload)
+        return success_response(
+            data=serialize_informe_bombero(informe),
+            message="Informe final actualizado",
         )
 
     # --- Subrecurso: Evaluación de daños ---

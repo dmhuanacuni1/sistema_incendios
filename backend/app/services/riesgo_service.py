@@ -222,21 +222,7 @@ def listar_zonas(nivel_riesgo=None, estado=None):
         query = query.filter(ZonaRiesgo.estado == estado)
 
     zonas = query.order_by(ZonaRiesgo.created_at.desc()).all()
-    aprobadas = (
-        SolicitudZona.query.filter(
-            SolicitudZona.id_zona.isnot(None),
-            SolicitudZona.estado == "APROBADA",
-        ).all()
-    )
-    por_zona = {s.id_zona: s for s in aprobadas}
-    resultado = []
-    for z in zonas:
-        item = z.to_dict()
-        sol = por_zona.get(z.id_zona)
-        item["origen_ciudadano"] = sol is not None
-        item["solicitado_por"] = sol.to_dict()["solicitante_nombre"] if sol else None
-        resultado.append(item)
-    return resultado
+    return [z.to_dict() for z in zonas]
 
 
 def obtener_zona(id_zona):
