@@ -40,6 +40,18 @@ export default function MarcoAcceso() {
 
   return (
     <main className="lienzo">
+      <Link to="/" className="boton-volver" aria-label="Volver">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            d="M14.5 6 L8.5 12 L14.5 18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </Link>
       <section className="tarjeta">
         <div className="tarjeta-form">
           <div

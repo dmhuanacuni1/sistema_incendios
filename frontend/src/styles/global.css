@@ -33,6 +33,26 @@ a { color: #1c1c1f; }
   background: #f7f7f7;
 }
 
+.boton-volver {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid #e5e5e5;
+  border-radius: 50%;
+  background: #fff;
+  color: #141414;
+  text-decoration: none;
+}
+
+.boton-volver:hover { background: #efefef; transform: translateX(-3px); }
+
 .icono-usuario {
   display: grid;
   place-items: center;
@@ -355,6 +375,7 @@ th { font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   .vista-login,
   .vista-registro,
   .boton,
+  .boton-volver,
   .cuenta-tarjeta,
   .tarjeta input,
   .tarjeta select {
