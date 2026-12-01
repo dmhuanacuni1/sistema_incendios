@@ -66,6 +66,7 @@ export default function CuentaPage() {
 
   return (
     <AppLayout>
+      <div className="sprint-usuarios">
         <div className="icono-usuario" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="32" height="32">
             <circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
@@ -115,6 +116,7 @@ export default function CuentaPage() {
             {enviando ? "Guardando…" : "Actualizar contraseña"}
           </button>
         </form>
+      </div>
     </AppLayout>
   );
 }
