@@ -81,6 +81,40 @@ def pie_pagina(canvas, documento):
     canvas.restoreState()
 
 
+def secciones_operativas(op):
+    estaciones = op.get("estaciones", {})
+    brigadas = op.get("brigadas", {})
+    unidades = op.get("unidades", {})
+    recursos = op.get("recursos", {})
+    atencion = op.get("atencion_incidentes", {})
+    yield "Resumen operativo", ["Indicador", "Resultado"], [
+        ["Fecha de consulta (UTC)", op.get("fecha_consulta", "Sin datos")],
+        ["Estaciones registradas", estaciones.get("total", 0)],
+        ["Estaciones activas", estaciones.get("activas", 0)],
+        ["Estaciones no activas", estaciones.get("no_activas", 0)],
+        ["Brigadas registradas", brigadas.get("total", 0)],
+        ["Unidades registradas", unidades.get("total", 0)],
+        ["Registros de recursos", recursos.get("total_registros", 0)],
+        ["Estaciones participantes", atencion.get("estaciones_participantes", 0)],
+        ["Brigadas vinculadas", atencion.get("brigadas_vinculadas", 0)],
+    ]
+    for titulo, grupo in [("Estado estaciones", estaciones), ("Estado brigadas", brigadas), ("Estado unidades", unidades), ("Estado recursos", recursos)]:
+        yield titulo, ["Estado", "Registros"], [[estado, cantidad] for estado, cantidad in grupo.get("por_estado", {}).items()]
+    yield "Inventario recursos", ["Tipo", "Estado", "Registros", "Cantidad registrada"], [[r.get("tipo_recurso"), r.get("estado"), r.get("total_registros"), r.get("cantidad")] for r in recursos.get("detalle", [])]
+    por_estacion = op.get("por_estacion", [])
+    yield "Resumen estaciones", ["Estación", "Estado", "Brigadas", "Unidades", "Registros recursos"], [[e.get("nombre"), e.get("estado"), e.get("brigadas", {}).get("total", 0), e.get("unidades", {}).get("total", 0), e.get("recursos", {}).get("total_registros", 0)] for e in por_estacion]
+    yield "Recursos por estación", ["Estación", "Tipo", "Estado", "Registros", "Cantidad"], [[e.get("nombre"), r.get("tipo_recurso"), r.get("estado"), r.get("total_registros"), r.get("cantidad")] for e in por_estacion for r in e.get("recursos", {}).get("detalle", [])]
+    yield "Estados por estación", ["Estación", "Grupo", "Estado", "Registros"], [[e.get("nombre"), grupo, estado, cantidad] for e in por_estacion for grupo in ("brigadas", "unidades") for estado, cantidad in e.get(grupo, {}).get("por_estado", {}).items()]
+    yield "Atención estaciones", ["Estación", "Estado registrado", "Incidentes atendidos"], [[e.get("nombre"), e.get("estado_actual"), e.get("incidentes_atendidos")] for e in atencion.get("por_estacion", [])]
+    yield "Atención brigadas", ["Brigada", "Estado registrado", "Incidentes asignados"], [[b.get("nombre"), b.get("estado_actual"), b.get("incidentes_asignados")] for b in atencion.get("por_brigada", [])]
+    yield "Notas operativas", ["Concepto", "Aclaración"], [
+        ["Inventario", "Estado registrado al momento de la consulta; no depende de los filtros de incidentes."],
+        ["Atención", "Respeta los filtros de incidentes. Un incidente puede vincularse a varias estaciones o brigadas."],
+        ["Cantidades", "Pueden representar distintas unidades de medida; no equivalen a consumo por incendio."],
+        ["Recursos utilizados", atencion.get("observacion") or "Sin información adicional."],
+    ]
+
+
 def generar_pdf(
     datos,
     tipo_reporte,
@@ -330,6 +364,21 @@ def generar_pdf(
         filas_danos,
         [11 * cm, 6 * cm],
     ))
+
+    if datos.get("operativas"):
+        elementos.append(Paragraph("Estadísticas operativas", estilos["TituloInforme"]))
+        estilo_celda = ParagraphStyle("CeldaOperativa", parent=estilos["Normal"], fontSize=8, leading=10)
+        estilo_cabecera = ParagraphStyle("CabeceraOperativa", parent=estilo_celda, fontName="Helvetica-Bold", textColor=colors.white)
+        for titulo, encabezados, filas in secciones_operativas(datos["operativas"]):
+            elementos.append(Paragraph(titulo, estilos["SubtituloInforme"]))
+            n = len(encabezados)
+            anchos = [7, 10] if n == 2 else ([8, 5, 4] if n == 3 else ([6, 4, 3.5, 3.5] if n == 4 else [5, 3, 3, 3, 3]))
+            if titulo == "Notas operativas":
+                anchos = [4, 13]
+            tabla = [[Paragraph(escape(str(v)), estilo_cabecera) for v in encabezados]]
+            for fila in filas or [["Sin registros"] + ["-"] * (n - 1)]:
+                tabla.append([Paragraph(escape(str(v if v is not None else "Sin datos")), estilo_celda) for v in fila])
+            elementos.append(crear_tabla(tabla, [a * cm for a in anchos]))
 
     documento.build(
         elementos,

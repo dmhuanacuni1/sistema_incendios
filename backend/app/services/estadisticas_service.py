@@ -1,6 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 
+from app.services.estadisticas_operativas_service import (
+    obtener_estadisticas_operativas,
+    obtener_estadisticas_por_estacion,
+    obtener_estadisticas_atencion,
+)
+
 from app.config.database import db
 
 from app.models.incidente import (
@@ -212,7 +218,31 @@ def obtener_estadisticas(
     for nivel, cantidad in resultados_danos:
         niveles_dano[nivel] = cantidad
 
-    # Resultado final
+    # ==========================================
+    # ESTADISTICAS OPERATIVAS - ITERACION 7
+    # ==========================================
+
+    # Estado actual de estaciones, brigadas,
+    # unidades y recursos.
+    operativas = obtener_estadisticas_operativas()
+
+    # Capacidad operativa actual por estacion.
+    operativas["por_estacion"] = (
+        obtener_estadisticas_por_estacion()
+    )
+
+    # Estaciones y brigadas vinculadas a los
+    # incidentes que cumplen los filtros.
+    operativas["atencion_incidentes"] = (
+        obtener_estadisticas_atencion(
+            incidentes_filtrados
+        )
+    )
+
+    # ==========================================
+    # RESULTADO FINAL
+    # ==========================================
+
     return {
         "filtros": {
             "fecha_inicio": fecha_inicio,
@@ -220,26 +250,38 @@ def obtener_estadisticas(
             "id_zona": id_zona,
             "nivel_riesgo": nivel_riesgo
         },
+
         "total_incidentes": total,
+
         "por_estado": estados,
+
         "por_gravedad": gravedades,
+
         "porcentaje_estado": calcular_porcentajes(
             estados, total
         ),
+
         "porcentaje_gravedad": calcular_porcentajes(
             gravedades, total
         ),
+
         "porcentaje_cerrados": round(
             estados["CERRADO"] / total * 100, 2
         ) if total > 0 else 0,
+
         "por_zona": zonas,
+
         "tiempo_promedio_cierre_horas": round(
             float(duracion), 2
         ) if duracion is not None else None,
+
         "danos": {
             "total_evaluaciones": total_evaluaciones,
             "costo_total_estimado": float(costo_total),
             "por_nivel": niveles_dano
         },
-        "sin_datos": total == 0
+
+        "sin_datos": total == 0,
+
+        "operativas": operativas,
     }

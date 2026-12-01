@@ -200,6 +200,40 @@ def agregar_grafico_circular(hoja):
     hoja.add_chart(grafico, "F2")
 
 
+def secciones_operativas(op):
+    estaciones = op.get("estaciones", {})
+    brigadas = op.get("brigadas", {})
+    unidades = op.get("unidades", {})
+    recursos = op.get("recursos", {})
+    atencion = op.get("atencion_incidentes", {})
+    yield "Resumen operativo", ["Indicador", "Resultado"], [
+        ["Fecha de consulta (UTC)", op.get("fecha_consulta", "Sin datos")],
+        ["Estaciones registradas", estaciones.get("total", 0)],
+        ["Estaciones activas", estaciones.get("activas", 0)],
+        ["Estaciones no activas", estaciones.get("no_activas", 0)],
+        ["Brigadas registradas", brigadas.get("total", 0)],
+        ["Unidades registradas", unidades.get("total", 0)],
+        ["Registros de recursos", recursos.get("total_registros", 0)],
+        ["Estaciones participantes", atencion.get("estaciones_participantes", 0)],
+        ["Brigadas vinculadas", atencion.get("brigadas_vinculadas", 0)],
+    ]
+    for titulo, grupo in [("Estado estaciones", estaciones), ("Estado brigadas", brigadas), ("Estado unidades", unidades), ("Estado recursos", recursos)]:
+        yield titulo, ["Estado", "Registros"], [[estado, cantidad] for estado, cantidad in grupo.get("por_estado", {}).items()]
+    yield "Inventario recursos", ["Tipo", "Estado", "Registros", "Cantidad registrada"], [[r.get("tipo_recurso"), r.get("estado"), r.get("total_registros"), r.get("cantidad")] for r in recursos.get("detalle", [])]
+    por_estacion = op.get("por_estacion", [])
+    yield "Resumen estaciones", ["Estación", "Estado", "Brigadas", "Unidades", "Registros recursos"], [[e.get("nombre"), e.get("estado"), e.get("brigadas", {}).get("total", 0), e.get("unidades", {}).get("total", 0), e.get("recursos", {}).get("total_registros", 0)] for e in por_estacion]
+    yield "Recursos por estación", ["Estación", "Tipo", "Estado", "Registros", "Cantidad"], [[e.get("nombre"), r.get("tipo_recurso"), r.get("estado"), r.get("total_registros"), r.get("cantidad")] for e in por_estacion for r in e.get("recursos", {}).get("detalle", [])]
+    yield "Estados por estación", ["Estación", "Grupo", "Estado", "Registros"], [[e.get("nombre"), grupo, estado, cantidad] for e in por_estacion for grupo in ("brigadas", "unidades") for estado, cantidad in e.get(grupo, {}).get("por_estado", {}).items()]
+    yield "Atención estaciones", ["Estación", "Estado registrado", "Incidentes atendidos"], [[e.get("nombre"), e.get("estado_actual"), e.get("incidentes_atendidos")] for e in atencion.get("por_estacion", [])]
+    yield "Atención brigadas", ["Brigada", "Estado registrado", "Incidentes asignados"], [[b.get("nombre"), b.get("estado_actual"), b.get("incidentes_asignados")] for b in atencion.get("por_brigada", [])]
+    yield "Notas operativas", ["Concepto", "Aclaración"], [
+        ["Inventario", "Estado registrado al momento de la consulta; no depende de los filtros de incidentes."],
+        ["Atención", "Respeta los filtros de incidentes. Un incidente puede vincularse a varias estaciones o brigadas."],
+        ["Cantidades", "Pueden representar distintas unidades de medida; no equivalen a consumo por incendio."],
+        ["Recursos utilizados", atencion.get("observacion") or "Sin información adicional."],
+    ]
+
+
 def generar_excel(
     datos,
     tipo_reporte,
@@ -430,6 +464,26 @@ def generar_excel(
         agregar_fila(hoja_filtros, fila)
 
     aplicar_estilos(hoja_filtros)
+
+    if datos.get("operativas"):
+        for titulo, encabezados, filas in secciones_operativas(datos["operativas"]):
+            hoja = libro.create_sheet(titulo)
+            agregar_fila(hoja, encabezados)
+            for fila in filas:
+                agregar_fila(hoja, fila)
+            aplicar_estilos(hoja)
+            hoja.auto_filter.ref = hoja.dimensions
+            if titulo == "Estado estaciones":
+                agregar_grafico_circular(hoja)
+            elif titulo in ("Estado brigadas", "Estado unidades", "Estado recursos"):
+                agregar_grafico_barras(hoja, titulo)
+            if titulo == "Notas operativas":
+                hoja.column_dimensions["B"].width = 65
+                for fila in range(2, hoja.max_row + 1):
+                    hoja.row_dimensions[fila].height = 60
+            elif titulo in ("Resumen estaciones", "Recursos por estación", "Estados por estación", "Atención estaciones", "Atención brigadas"):
+                for fila in range(2, hoja.max_row + 1):
+                    hoja.row_dimensions[fila].height = 36
 
     # GENERAR ARCHIVO EN MEMORIA
 

@@ -5,6 +5,7 @@ import AppLayout from "../../components/layout/AppLayout";
 import FiltrosEstadisticas from "./FiltrosEstadisticas";
 import IndicadoresEstadisticas from "./IndicadoresEstadisticas";
 import GraficosEstadisticas from "./GraficosEstadisticas";
+import EstadisticasOperativas from "./EstadisticasOperativas";
 import GenerarInforme from "./GenerarInforme";
 import HistorialInformes from "./HistorialInformes";
 import DetalleInforme from "./DetalleInforme";
@@ -31,7 +32,9 @@ const PESTANAS = [
 export default function EstadisticasPage() {
   const [pestanaActiva, setPestanaActiva] =
     useState("estadisticas");
-    const [informeSeleccionado, setInformeSeleccionado] = useState(null);
+
+  const [informeSeleccionado, setInformeSeleccionado] =
+    useState(null);
 
   const [datos, setDatos] = useState(null);
   const [filtros, setFiltros] = useState({});
@@ -40,7 +43,7 @@ export default function EstadisticasPage() {
   const [error, setError] = useState("");
   const [actualizado, setActualizado] = useState(null);
 
-  // Consultar estadisticas cuando cambien los filtros
+  // Consultar estadisticas cuando cambien los filtros.
   useEffect(() => {
     let activo = true;
 
@@ -53,13 +56,12 @@ export default function EstadisticasPage() {
           await consultarEstadisticas(filtros);
 
         if (activo) {
-  setDatos(resultado);
-  setFiltrosExitosos({ ...filtros });
-  setActualizado(new Date());
-}
+          setDatos(resultado);
+          setFiltrosExitosos({ ...filtros });
+          setActualizado(new Date());
+        }
       } catch (err) {
         if (activo) {
-
           setError(
             err.message &&
             err.message !== "[object Object]"
@@ -82,16 +84,14 @@ export default function EstadisticasPage() {
   }, [filtros]);
 
   function cambiarPestana(pestana) {
-  setInformeSeleccionado(null);
-  setPestanaActiva(pestana);
-}
+    setInformeSeleccionado(null);
+    setPestanaActiva(pestana);
+  }
 
-  // Aplicar los filtros seleccionados
   function aplicarFiltros(nuevosFiltros) {
     setFiltros({ ...nuevosFiltros });
   }
 
-  // Actualizar los datos manualmente
   function actualizarEstadisticas() {
     setFiltros((anteriores) => ({
       ...anteriores,
@@ -100,7 +100,6 @@ export default function EstadisticasPage() {
 
   return (
     <AppLayout ancha suelta>
-
       <main className="est-pagina">
 
         {/* Encabezado principal */}
@@ -115,7 +114,8 @@ export default function EstadisticasPage() {
 
             <p>
               Consulta, análisis y generación de informes
-              sobre los incidentes registrados en el
+              sobre los incidentes, estaciones, brigadas,
+              unidades y recursos registrados en el
               sistema VIGIA.
             </p>
           </div>
@@ -153,8 +153,8 @@ export default function EstadisticasPage() {
                 pestanaActiva === pestana.id
               }
               onClick={() =>
-  cambiarPestana(pestana.id)
-}
+                cambiarPestana(pestana.id)
+              }
             >
               {pestana.nombre}
             </button>
@@ -167,9 +167,9 @@ export default function EstadisticasPage() {
           <div className="est-contenido">
 
             <FiltrosEstadisticas
-             onAplicar={aplicarFiltros}
-             cargando={cargando}
-             filtrosAplicados={filtros}
+              onAplicar={aplicarFiltros}
+              cargando={cargando}
+              filtrosAplicados={filtros}
             />
 
             {cargando && (
@@ -179,9 +179,7 @@ export default function EstadisticasPage() {
               >
                 <span className="est-spinner" />
 
-                <p>
-                  Consultando estadísticas...
-                </p>
+                <p>Consultando estadísticas...</p>
               </div>
             )}
 
@@ -195,12 +193,12 @@ export default function EstadisticasPage() {
                 <p>{error}</p>
 
                 {datos && (
-  <p>
-    Se mantienen las estadísticas de la última
-    consulta exitosa. Los nuevos filtros no
-    pudieron aplicarse.
-  </p>
-)}
+                  <p>
+                    Se mantienen las estadísticas de la última
+                    consulta exitosa. Los nuevos filtros no
+                    pudieron aplicarse.
+                  </p>
+                )}
 
                 <button
                   type="button"
@@ -214,7 +212,6 @@ export default function EstadisticasPage() {
 
             {datos && (
               <>
-
                 {datos.sin_datos && (
                   <div
                     className="est-panel est-sin-datos"
@@ -223,36 +220,44 @@ export default function EstadisticasPage() {
                     <h3>No se encontraron incidentes</h3>
 
                     <p>
-                      No existen registros para los
-                      filtros seleccionados. Modifica
-                      los criterios o limpia los filtros.
+                      No existen incidentes para los filtros
+                      seleccionados. Las estadísticas del
+                      inventario permanecen disponibles.
                     </p>
                   </div>
                 )}
 
-                <IndicadoresEstadisticas
-                  datos={datos}
-                />
-
                 {(error || cargando) && (
-  <div className="est-panel est-aviso">
-    <strong>Filtros de los datos mostrados:</strong>
+                  <div className="est-panel est-aviso">
+                    <strong>
+                      Filtros de los datos mostrados:
+                    </strong>
 
-    <p>
-      Desde: {filtrosExitosos.fecha_inicio || "Sin límite"}
-      {" | "}
-      Hasta: {filtrosExitosos.fecha_fin || "Sin límite"}
-      {" | "}
-      Zona: {filtrosExitosos.id_zona || "Todas"}
-      {" | "}
-      Riesgo: {filtrosExitosos.nivel_riesgo || "Todos"}
-    </p>
-  </div>
-)}
+                    <p>
+                      Desde:{" "}
+                      {filtrosExitosos.fecha_inicio || "Sin límite"}
+                      {" | "}
+                      Hasta:{" "}
+                      {filtrosExitosos.fecha_fin || "Sin límite"}
+                      {" | "}
+                      Zona:{" "}
+                      {filtrosExitosos.id_zona || "Todas"}
+                      {" | "}
+                      Riesgo:{" "}
+                      {filtrosExitosos.nivel_riesgo || "Todos"}
+                    </p>
+                  </div>
+                )}
 
-                <GraficosEstadisticas
-                  datos={datos}
-                />
+                {/* Estadisticas originales */}
+
+                <IndicadoresEstadisticas datos={datos} />
+
+                <GraficosEstadisticas datos={datos} />
+
+                {/* Nuevas estadisticas operativas */}
+
+                <EstadisticasOperativas datos={datos} />
 
                 {actualizado && (
                   <footer className="est-actualizacion">
@@ -262,47 +267,38 @@ export default function EstadisticasPage() {
                     })}
                   </footer>
                 )}
-
               </>
             )}
-
           </div>
         )}
 
         {/* Seccion de generacion de informes */}
 
-{pestanaActiva === "generar" && (
-  <div className="est-contenido">
-    <GenerarInforme />
-  </div>
-)}
+        {pestanaActiva === "generar" && (
+          <div className="est-contenido">
+            <GenerarInforme />
+          </div>
+        )}
 
         {/* Seccion de historial */}
 
-{pestanaActiva === "historial" && (
-  <div className="est-contenido">
-
-    {informeSeleccionado === null ? (
-
-      <HistorialInformes
-        onVerDetalle={setInformeSeleccionado}
-      />
-
-    ) : (
-
-      <DetalleInforme
-        key={informeSeleccionado}
-        idReporte={informeSeleccionado}
-        onVolver={() => setInformeSeleccionado(null)}
-      />
-
-    )}
-
-  </div>
-)}
+        {pestanaActiva === "historial" && (
+          <div className="est-contenido">
+            {informeSeleccionado === null ? (
+              <HistorialInformes
+                onVerDetalle={setInformeSeleccionado}
+              />
+            ) : (
+              <DetalleInforme
+                key={informeSeleccionado}
+                idReporte={informeSeleccionado}
+                onVolver={() => setInformeSeleccionado(null)}
+              />
+            )}
+          </div>
+        )}
 
       </main>
-
     </AppLayout>
   );
 }
