@@ -332,18 +332,26 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 )}
               </li>
             )}
-            {(rol === "ADMINISTRADOR" || rol === "OPERADOR") && (
+            {(rol === "ADMINISTRADOR" || rol === "OPERADOR" || rol === "BOMBERO") && (
               <li>
                 <Link
                   to="/alertas"
                   className={`vg-nav-enlace${enAlertas ? " activo" : ""}`}
                   onClick={() => setSidebarAbierto(false)}
-                  title={colapsado ? "Alertas y Notificaciones" : undefined}
+                  title={
+                    colapsado
+                      ? rol === "BOMBERO"
+                        ? "Mis Alertas / Asignaciones"
+                        : "Alertas y Notificaciones"
+                      : undefined
+                  }
                   aria-current={enAlertas ? "page" : undefined}
                 >
                   <span className="vg-nav-numero">5</span>
                   <Icono nombre="historial" tamano={18} />
-                  <span className="vg-nav-texto">Alertas y Notificaciones</span>
+                  <span className="vg-nav-texto">
+                    {rol === "BOMBERO" ? "Mis Alertas / Asignaciones" : "Alertas y Notificaciones"}
+                  </span>
                 </Link>
               </li>
             )}

@@ -1,0 +1,26 @@
+$kind: http-request
+name: Alerta/Incidente
+url: http://127.0.0.1:5000/api/incidentes
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"tipo\": \"INCENDIO_ESTRUCTURAL\",\r
+
+    \  \"descripcion\": \"Humo saliendo de una vivienda\",\r
+
+    \  \"ubicacion\": {\r
+
+    \    \"latitud\": -17.783,\r
+
+    \    \"longitud\": -63.182\r
+
+    \  }\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_11eu}}"
+order: 3000

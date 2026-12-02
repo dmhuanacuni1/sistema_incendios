@@ -105,7 +105,7 @@ export default function AppRoutes() {
       <Route 
         path="/alertas" 
         element={
-          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}>
+          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR", "BOMBERO"]}>
             <HistorialAlertasPage />
           </RutaPrivada>
         } 
