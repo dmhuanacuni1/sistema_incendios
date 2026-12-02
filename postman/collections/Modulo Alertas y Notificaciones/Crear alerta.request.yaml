@@ -1,0 +1,57 @@
+$kind: http-request
+url: http://127.0.0.1:5000/alertas
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"tipo\": \"INCENDIO_ESTRUCTURAL\",\r
+
+    \  \"severidad\": \"ALTA\",\r
+
+    \  \"ubicacion\": {\r
+
+    \    \"lat\": -17.783,\r
+
+    \    \"lng\": -63.182\r
+
+    \  },\r
+
+    \  \"sensor_id\": \"SENSOR-001\"\r
+
+    }"
+scripts:
+  - type: afterResponse
+    code: "// 1. Validar que el servidor respondió con un 201 (Created)\r
+
+      pm.test(\"Status code is 201\", function () {\r
+
+      \    pm.response.to.have.status(201);\r
+
+      });\r
+
+      \r
+
+      // 2. Validar que la respuesta tenga un ID\r
+
+      pm.test(\"La alerta tiene un ID generado\", function () {\r
+
+      \    const responseJson = pm.response.json();\r
+
+      \    pm.expect(responseJson).to.have.property(\"id\");\r
+
+      });\r
+
+      \r
+
+      // 3. Guardar el ID automáticamente para usarlo en otras pruebas\r
+
+      const responseJson = pm.response.json();\r
+
+      if (responseJson.id) {\r
+
+      \    pm.environment.set(\"alerta_id_prueba\", responseJson.id);\r
+
+      }"
+    language: text/javascript
+order: 1000
