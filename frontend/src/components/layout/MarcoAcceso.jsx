@@ -36,11 +36,11 @@ export default function MarcoAcceso() {
       ? "Escribe el correo de tu cuenta. Si está registrado, te llega un enlace."
       : esRestablecer
         ? "Elige una contraseña nueva. El enlace vence en una hora."
-        : "Entra con tu usuario para reportar un aviso o continuar en el sistema.";
+        : "Entra con tu usuario o tu correo para reportar un aviso o continuar en el sistema.";
 
   return (
     <main className="lienzo">
-      <Link to="/" className="boton-volver" aria-label="Volver a la página principal">
+      <Link to="/" className="boton-volver" aria-label="Volver">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path
             d="M14.5 6 L8.5 12 L14.5 18"

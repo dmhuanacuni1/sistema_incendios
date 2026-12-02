@@ -171,7 +171,7 @@ export default function UsuariosPage() {
 
   return (
     <AppLayout ancha suelta>
-      <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
+      <section className="cuenta-tarjeta cuenta-tarjeta-ancha sprint-usuarios">
         <h1>Nueva cuenta</h1>
         <p className="bajada">Registra a una persona y asígnale un rol. {REGLA_CONTRASENA}.</p>
         {zona === "alta" && error && <p className="aviso">{error}</p>}
@@ -193,10 +193,10 @@ export default function UsuariosPage() {
             <Campo
               id="alta-usuario"
               name="nombre_usuario"
-              etiqueta="Usuario"
+              etiqueta="Usuario (opcional)"
+              placeholder="Si lo dejas vacío, se crea a partir del correo"
               value={form.nombre_usuario}
               onChange={cambiar}
-              required
             />
             <CampoContrasena
               id="alta-contrasena"
@@ -223,7 +223,7 @@ export default function UsuariosPage() {
         </form>
       </section>
 
-      <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
+      <section className="cuenta-tarjeta cuenta-tarjeta-ancha sprint-usuarios">
         <h1>Cuentas</h1>
         <p className="bajada">Edita usuario, nombre, rol, estado y contraseña. Deja la contraseña vacía si no quieres cambiarla. Si escribes una, debe cumplir la misma regla que una cuenta nueva.</p>
         <div className="filtros">

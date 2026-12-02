@@ -27,11 +27,17 @@ def registrar_ciudadano(data):
 def iniciar_sesion(data):
     if not isinstance(data, dict):
         raise ErrorApp("El cuerpo de la solicitud no es válido")
-    nombre = data.get("nombre_usuario", "")
+    identificador = data.get("nombre_usuario", data.get("correo", data.get("email", "")))
+    if not isinstance(identificador, str):
+        identificador = ""
+    identificador = identificador.strip()
     contrasena = data.get("contrasena")
-    usuario = usuarios_service.buscar_por_nombre(nombre)
+    if "@" in identificador:
+        usuario = usuarios_service.buscar_por_correo(identificador)
+    else:
+        usuario = usuarios_service.buscar_por_nombre(identificador)
     if not usuarios_service.contrasena_correcta(usuario, contrasena):
-        raise ErrorApp("Usuario o contraseña incorrectos", 401)
+        raise ErrorApp("Usuario, correo o contraseña incorrectos", 401)
     usuarios_service.exigir_activo(usuario)
     return _sesion(usuario)
 

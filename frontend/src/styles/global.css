@@ -44,14 +44,14 @@ a { color: #1c1c1f; }
   width: 42px;
   height: 42px;
   padding: 0;
-  border: 1px solid #1c1c1f;
+  border: 1px solid #e5e5e5;
   border-radius: 50%;
   background: #fff;
-  color: #1c1c1f;
+  color: #141414;
   text-decoration: none;
 }
 
-.boton-volver:hover { background: #f3f3f4; }
+.boton-volver:hover { background: #efefef; transform: translateX(-3px); }
 
 .icono-usuario {
   display: grid;
@@ -65,10 +65,11 @@ a { color: #1c1c1f; }
   min-height: 640px;
   display: grid;
   grid-template-columns: minmax(300px, 0.92fr) 1.08fr;
-  background: #f5f5f6;
-  border-radius: 28px;
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 24px;
   overflow: hidden;
-  box-shadow: 0 28px 80px rgba(48, 40, 72, 0.16);
+  box-shadow: 0 8px 28px rgba(20, 20, 20, 0.06);
 }
 
 .tarjeta-form {
@@ -103,6 +104,13 @@ a { color: #1c1c1f; }
   font-size: 0.92rem;
 }
 
+.tarjeta .bajada,
+.sprint-usuarios .bajada {
+  color: #6e6e6e;
+}
+
+.sprint-usuarios .bajada { text-align: left; }
+
 .form-acceso { display: flex; flex-direction: column; gap: 0.75rem; }
 
 .campo-linea { display: block; }
@@ -121,27 +129,26 @@ a { color: #1c1c1f; }
 .tarjeta input,
 .tarjeta select {
   width: 100%;
-  border: 1px solid #e4e4e8;
+  border: 0;
   border-radius: 999px;
-  background: #fff;
+  background: #efefef;
   padding: 0.82rem 1rem;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: box-shadow 0.18s ease;
 }
-
-.tarjeta input:hover,
-.tarjeta select:hover { border-color: #bdbdc6; }
 
 .tarjeta input:focus,
 .tarjeta select:focus {
-  outline: 2px solid #1c1c1f;
+  outline: 2px solid #d95d1e;
   outline-offset: 1px;
-  box-shadow: 0 0 0 4px rgba(22, 22, 22, 0.06);
+  box-shadow: 0 0 0 4px rgba(217, 93, 30, 0.14);
 }
 
 .tarjeta .campo span {
-  font-weight: 600;
-  font-size: 0.78rem;
-  color: #5f5f68;
+  font-weight: 700;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6e6e6e;
 }
 
 .boton-oscuro {
@@ -157,11 +164,11 @@ a { color: #1c1c1f; }
 .pie-acceso {
   margin: 0.95rem 0 0;
   text-align: center;
-  color: #8d8d96;
+  color: #6e6e6e;
   font-size: 0.92rem;
 }
 
-.pie-acceso a { color: #1c1c1f; font-weight: 700; text-decoration: none; }
+.pie-acceso a { color: #d95d1e; font-weight: 700; text-decoration: none; }
 .pie-acceso a:hover { text-decoration: underline; }
 
 .tarjeta .aviso { border-radius: 12px; border-left-width: 0; text-align: center; }
@@ -231,11 +238,11 @@ a { color: #1c1c1f; }
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    #f5f5f6 0%,
-    rgba(245, 245, 246, 0.86) 14%,
-    rgba(245, 245, 246, 0.48) 36%,
-    rgba(245, 245, 246, 0.16) 64%,
-    rgba(245, 245, 246, 0) 100%
+    #ffffff 0%,
+    rgba(255, 255, 255, 0.86) 14%,
+    rgba(255, 255, 255, 0.48) 36%,
+    rgba(255, 255, 255, 0.16) 64%,
+    rgba(255, 255, 255, 0) 100%
   );
 }
 .arte-texto {
@@ -293,14 +300,23 @@ input:focus, select:focus {
 .boton:disabled { opacity: 0.65; cursor: wait; }
 .boton:disabled:hover { transform: none; box-shadow: none; }
 .tarjeta .boton-oscuro {
-  background: #161616;
+  background: #141414;
   color: #fff;
   border-radius: 999px;
   padding: 0.85rem 1rem;
 }
 .tarjeta .boton-oscuro:hover:not(:disabled) {
-  background: #2a2a2a;
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.16);
+  background: #000;
+  box-shadow: 0 10px 20px rgba(20, 20, 20, 0.16);
+}
+
+.tarjeta .icono-usuario,
+.sprint-usuarios .icono-usuario {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #141414;
+  color: #d95d1e;
 }
 .aviso, .ok {
   margin: 0;
@@ -336,13 +352,11 @@ th { font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; colo
   .rejilla { grid-template-columns: 1fr; }
 }
 
-.boton-volver,
 .pie-acceso a {
   transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.boton-volver:hover { transform: translateX(-3px); }
-.pie-acceso a:hover { color: #000; }
+.pie-acceso a:hover { color: #d95d1e; }
 
 .vista-login { animation: desde-izquierda 0.42s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .vista-registro { animation: desde-derecha 0.42s cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -693,7 +707,48 @@ p.cuenta.estado-pantalla {
   cursor: pointer;
 }
 
-.clave-ojo:hover { color: #161616; background: #f0f0f2; }
+.clave-ojo:hover { color: #141414; background: #efefef; }
+
+.sprint-usuarios .campo span,
+.sprint-usuarios .cuenta-datos dt,
+.sprint-usuarios .filtros span,
+.sprint-usuarios th {
+  color: #6e6e6e;
+}
+
+.sprint-usuarios .cuenta-datos { border-bottom-color: #e5e5e5; }
+
+.sprint-usuarios input,
+.sprint-usuarios select,
+.sprint-usuarios .cuenta-tarjeta input,
+.cuenta-tarjeta.sprint-usuarios input,
+.cuenta-tarjeta.sprint-usuarios select,
+.cuenta-tarjeta.sprint-usuarios td input,
+.cuenta-tarjeta.sprint-usuarios td select {
+  border: 0;
+  background: #efefef;
+}
+
+.sprint-usuarios input:focus,
+.sprint-usuarios select:focus,
+.cuenta-tarjeta.sprint-usuarios input:focus,
+.cuenta-tarjeta.sprint-usuarios select:focus,
+.cuenta-tarjeta.sprint-usuarios td input:focus,
+.cuenta-tarjeta.sprint-usuarios td select:focus {
+  outline: 2px solid #d95d1e;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px rgba(217, 93, 30, 0.14);
+}
+
+.sprint-usuarios .boton-oscuro,
+.cuenta-tarjeta.sprint-usuarios .boton-oscuro {
+  background: #141414;
+}
+
+.sprint-usuarios .boton-oscuro:hover:not(:disabled),
+.cuenta-tarjeta.sprint-usuarios .boton-oscuro:hover:not(:disabled) {
+  background: #000;
+}
 
 /* Iteración 2: recursos y estaciones */
 .acciones-form {
