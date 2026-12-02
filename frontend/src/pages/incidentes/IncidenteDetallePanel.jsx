@@ -596,14 +596,9 @@ export function IncidenteDetallePanel({
     }
   }
 
-  const informeFinal = useMemo(
-    () => informes.find((inf) => Boolean(inf.es_final)) || null,
-    [informes]
-  );
-  const informesCampo = useMemo(
-    () => informes.filter((inf) => !inf.es_final),
-    [informes]
-  );
+  const informeFinal =
+    (informes || []).find((inf) => Boolean(inf.es_final)) || null;
+  const informesCampo = (informes || []).filter((inf) => !inf.es_final);
 
   function iniciarEdicionInformeFinal() {
     if (!informeFinal) return;
