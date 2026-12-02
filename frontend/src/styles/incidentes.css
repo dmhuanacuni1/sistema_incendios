@@ -4658,6 +4658,55 @@
   margin-top: 0.5rem;
 }
 
+.inc-estacion-requerida-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.inc-assign-station-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.inc-assign-station-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.inc-assign-station-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.84rem;
+  color: #1f2937;
+}
+
+.inc-assign-station-info strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.inc-assign-station-info small {
+  color: #6b7280;
+  font-size: 0.76rem;
+}
+
+.inc-assign-station-missing {
+  font-size: 0.74rem;
+  color: #b45309;
+  font-weight: 600;
+}
+
 .inc-informe-card {
   background: #ffffff;
   border: 1px solid #e5e5e5;

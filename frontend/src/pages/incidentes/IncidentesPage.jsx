@@ -726,6 +726,27 @@ export function IncidentesPage() {
     });
   }
 
+  async function handleAsignarEstacionAIncidente(idIncidente, idEstacion, nombreEstacion) {
+    await run(async () => {
+      await estacionesService.registrarAtencion(idEstacion, {
+        id_incidente: idIncidente,
+        rol: 'PRINCIPAL',
+        observaciones: 'Asignada desde consola de despacho de incidentes',
+      });
+      await Promise.all([
+        cargarEstaciones(),
+        cargarDetalle(idIncidente),
+        cargarResumen(),
+        cargarReferencias(),
+      ]);
+      notify(
+        nombreEstacion
+          ? `Estación "${nombreEstacion}" asignada al incidente #${idIncidente}`
+          : `Estación asignada al incidente #${idIncidente}`
+      );
+    });
+  }
+
   async function handleAsignarBrigada(idIncidente, data) {
     await run(async () => {
       await despachoBrigadasService.asignar(idIncidente, data);
@@ -2031,6 +2052,7 @@ export function IncidentesPage() {
                 onIrAZonas={() => navigate('/zonas-riesgo')}
                 onAbrirExpediente={handleAbrirExpediente}
                 onAbrirEstacion={abrirEstacion}
+                onAsignarEstacion={handleAsignarEstacionAIncidente}
                 onActualizarIncidente={handleActualizarIncidente}
                 onCambiarEstadoIncidente={handleCambiarEstadoIncidente}
                 onCerrarIncidente={handleCerrarIncidente}

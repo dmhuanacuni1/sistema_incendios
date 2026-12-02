@@ -103,6 +103,7 @@ export function IncidenteDetallePanel({
   onIrAZonas,
   onAbrirExpediente,
   onAbrirEstacion,
+  onAsignarEstacion,
   onActualizarIncidente,
   onCambiarEstadoIncidente,
   onCerrarIncidente,
@@ -217,6 +218,34 @@ export function IncidenteDetallePanel({
       setDescDano('');
     }
   }, [evaluacion, incidente?.id_incidente]);
+
+  useEffect(() => {
+    if (!incidente) return;
+    const listaEst = Array.isArray(estaciones) ? estaciones : [];
+    const rolR = usuarioAutenticado?.rol || rolActivo;
+    const esAdm = rolR === 'ADMINISTRADOR' || rolActivo === 'ADMIN';
+    const esOp = rolR === 'OPERADOR' || rolActivo === 'OPERADOR';
+    const authId = idPersonaDe(usuarioAutenticado);
+    const idsAsignadas = listaEst
+      .filter((est) =>
+        (est.incidentes_asignados || []).some(
+          (id) => Number(id) === Number(incidente.id_incidente)
+        )
+      )
+      .map((est) => Number(est.id_estacion))
+      .filter((id) => Number.isFinite(id));
+
+    if (esOp && !esAdm && authId) {
+      const propia = listaEst.find(
+        (est) => est.id_operador != null && Number(est.id_operador) === Number(authId)
+      );
+      if (propia && idsAsignadas.includes(Number(propia.id_estacion))) {
+        setEstacionFiltroDespacho((prev) => prev || String(propia.id_estacion));
+      }
+    } else if (esAdm && idsAsignadas.length === 1) {
+      setEstacionFiltroDespacho((prev) => prev || String(idsAsignadas[0]));
+    }
+  }, [incidente?.id_incidente, estaciones, usuarioAutenticado, rolActivo]);
 
   if (!incidente) {
     const sugeridos = [...incidentes]
@@ -1091,15 +1120,103 @@ export function IncidenteDetallePanel({
           </div>
 
           {(esOperadorReal || esAdminReal) && !puedeDespacharBrigadas && incidente.estado !== 'CERRADO' ? (
-            <div className="inc-estacion-requerida" role="status">
-              <Icono nombre="alerta" tamano={16} />
-              <span>
-                {esAdminReal
-                  ? 'Este incidente todavía no tiene estaciones asignadas. Asigna una estación antes de despachar brigadas.'
-                  : miEstacion
-                    ? `Tu estación (${miEstacion.nombre}) todavía no está asignada a este incidente. Pide al administrador que la asigne antes de despachar brigadas.`
-                    : 'Tu usuario no está asignado como operador de una estación activa. No puedes despachar brigadas.'}
-              </span>
+            <div className="inc-estacion-requerida-wrap">
+              <div className="inc-estacion-requerida" role="status">
+                <Icono nombre="alerta" tamano={16} />
+                <span>
+                  {esAdminReal
+                    ? 'Este incidente todavía no tiene estaciones asignadas. Selecciona una estación activa abajo para asignarla y habilitar el despacho.'
+                    : miEstacion
+                      ? `Tu estación (${miEstacion.nombre}) todavía no está asignada a este incidente. Pide al administrador que la asigne antes de despachar brigadas.`
+                      : 'Tu usuario no está asignado como operador de una estación activa. No puedes despachar brigadas.'}
+                </span>
+              </div>
+
+              {esAdminReal && estacionesOrdenadas.length > 0 && (
+                <div className="inc-assign-station-inline">
+                  {estacionesOrdenadas
+                    .filter((est) => !est.dada_de_baja && est.estado !== 'INACTIVA')
+                    .map((est) => {
+                      const todasBrigadas = referencias?.brigadas || [];
+                      const brigDisp = todasBrigadas.filter(
+                        (b) =>
+                          Number(b.id_estacion) === Number(est.id_estacion) &&
+                          (b.disponible ?? b.estado === 'ACTIVA')
+                      ).length;
+                      const uniDisp = Number(
+                        est.unidades_disponibles ??
+                          (est.unidades || []).filter(
+                            (u) => u.estado === 'DISPONIBLE' && !u.dada_de_baja
+                          ).length
+                      );
+                      const recDisp = Number(
+                        est.recursos_disponibles ??
+                          (est.recursos || []).filter(
+                            (r) =>
+                              r.estado === 'DISPONIBLE' &&
+                              !r.dada_de_baja &&
+                              Number(r.cantidad ?? 1) > 0
+                          ).length
+                      );
+                      const faltan = [];
+                      if (!est.id_operador) faltan.push('operador');
+                      if (brigDisp < 1) faltan.push('brigada activa');
+                      if (uniDisp < 1) faltan.push('unidad');
+                      if (recDisp < 1) faltan.push('recurso');
+                      const listaParaAsignar = faltan.length === 0;
+
+                      return (
+                        <div key={est.id_estacion} className="inc-assign-station-row">
+                          <div className="inc-assign-station-info">
+                            <strong>
+                              <Icono nombre="estacion" tamano={14} /> {est.nombre}
+                            </strong>
+                            <small>
+                              {est.distanciaKm != null ? `~${est.distanciaKm} km · ` : ''}
+                              {brigDisp} brig. · {uniDisp} unid. · {recDisp} rec.
+                            </small>
+                            {!listaParaAsignar && (
+                              <span className="inc-assign-station-missing">
+                                Falta configurar: {faltan.join(', ')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="item-actions">
+                            {listaParaAsignar && onAsignarEstacion ? (
+                              <button
+                                type="button"
+                                className="inc-btn-nearest-orange"
+                                onClick={() =>
+                                  onAsignarEstacion(
+                                    incidente.id_incidente,
+                                    est.id_estacion,
+                                    est.nombre
+                                  )
+                                }
+                                disabled={loading}
+                              >
+                                + Asignar al incidente
+                              </button>
+                            ) : (
+                              onAbrirEstacion && (
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  onClick={() =>
+                                    onAbrirEstacion(est.id_estacion, incidente.id_incidente)
+                                  }
+                                  disabled={loading}
+                                >
+                                  Configurar estación ↗
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
             </div>
           ) : puedeDespacharBrigadas && incidente.estado !== 'CERRADO' ? (() => {
             const estacionesConBrigadas = estacionesVisibles.filter((est) =>
