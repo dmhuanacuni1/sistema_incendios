@@ -59,8 +59,6 @@ def ctrlCUConsultar():
     except ErrorModulo as exc:
         return _error(exc)
     return jsonify(datos)
-<<<<<<< Updated upstream
-=======
 
 
 def ctrlEstacionesCercanas(id_estacion):
@@ -121,4 +119,3 @@ def ctrlRechazarIncidente(self, id_estacion, id_incidente): # (Nombre de ejemplo
         print(f"Error al notificar rechazo: {e}")
             
     return success_response(message="Rechazo registrado y otras estaciones notificadas")
->>>>>>> Stashed changes
