@@ -35,6 +35,7 @@ export default function HistorialAlertasPage() {
       if (!esBombero) {
         const resRef = await incidentesService.referencias();
         setZonas(resRef.data?.zonas || []);
+        
         const resIncidentes = await incidentesService.listar();
         setIncidentesActivos((resIncidentes.data || []).filter(i => i.estado !== 'CERRADO'));
       }
@@ -53,7 +54,7 @@ export default function HistorialAlertasPage() {
   const kpis = useMemo(() => {
     if (esBombero) {
       return {
-        activas: historial.filter(h => h.mensaje.includes("DESPACHO")).length, // Simplificación
+        activas: historial.filter(h => h.mensaje.includes("DESPACHO")).length,
         historial: historial.length,
       };
     }
@@ -82,13 +83,86 @@ export default function HistorialAlertasPage() {
     }
   };
 
+  // 1. FUNCIÓN PARA ABRIR EL MODAL O REDIRIGIR
   const handleGestionar = (item) => {
+    // Si ya es un incidente formal, vamos a su detalle
     if (item.id_incidente) {
       setVistaIncidente('detalle');
       navigate("/incidentes", { state: { incidenteSeleccionadoId: item.id_incidente } });
       return;
     }
-    // ... lógica del modal para operadores
+
+    // Si es un aviso, extraemos su ID del mensaje
+    const matchAviso = item.mensaje.match(/Aviso #(\d+)/);
+    if (matchAviso && matchAviso[1]) {
+      const avisoSimulado = {
+        id_aviso: parseInt(matchAviso[1]),
+        ubicacion: item.ubicacion,
+        estado_aviso: 'PENDIENTE',
+        nivel_urgencia: item.prioridad === "Crítica" ? "CRITICO" : "ALTO",
+        descripcion: item.mensaje,
+      };
+      setAlertaSeleccionada(avisoSimulado); // Abre el modal
+      return;
+    }
+
+    // Si no encuentra nada, va a la vista principal
+    navigate("/incidentes");
+  };
+
+  // 2. FUNCIONES PARA EL MODAL
+  const handleConfirmarAbrir = async (clasificacion) => {
+    setProcesando(true);
+    try {
+      const payload = {
+        id_aviso: alertaSeleccionada.id_aviso,
+        ubicacion: clasificacion.ubicacion,
+        gravedad: clasificacion.gravedad,
+        id_zona: clasificacion.id_zona,
+      };
+      const res = await incidentesService.crear(payload);
+      
+      await cargarDatos();
+      setAlertaSeleccionada(null);
+      
+      setVistaIncidente('detalle');
+      navigate("/incidentes", { state: { incidenteSeleccionadoId: res.data.id_incidente } });
+    } catch (error) {
+      console.error("Error al crear incidente", error);
+      alert("No se pudo crear el incidente.");
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  const handleConfirmarSoloVerificar = async (idAviso) => {
+    setProcesando(true);
+    try {
+      await avisosService.cambiarEstado(idAviso, 'VERIFICADO');
+      await cargarDatos();
+      setAlertaSeleccionada(null);
+    } catch (error) {
+      console.error("Error al verificar", error);
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  const handleVincularExistente = async (aviso, inc) => {
+    setProcesando(true);
+    try {
+      await avisosService.enviarDescripcion(aviso.id_aviso, {
+        descripcion: `Vinculado al Incidente activo #${inc.id_incidente} (${inc.ubicacion})`,
+        append: true,
+      });
+      await avisosService.cambiarEstado(aviso.id_aviso, 'ATENDIDO');
+      await cargarDatos();
+      setAlertaSeleccionada(null);
+    } catch (error) {
+      console.error("Error al vincular", error);
+    } finally {
+      setProcesando(false);
+    }
   };
 
   return (
@@ -112,7 +186,6 @@ export default function HistorialAlertasPage() {
 
         {/* --- VISTA DE KPIS --- */}
         {esBombero ? (
-          // KPIs para Bombero (Más simples y directos)
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "16px", marginBottom: "24px", maxWidth: "600px" }}>
             <div style={{ backgroundColor: "white", padding: "20px", borderRadius: "8px", borderLeft: "4px solid #F59E0B", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}>
               <span style={{ fontSize: "12px", fontWeight: "bold", color: "#F59E0B" }}>DESPACHOS RECIBIDOS</span>
@@ -130,9 +203,7 @@ export default function HistorialAlertasPage() {
             </div>
           </div>
         ) : (
-          // KPIs para Admin/Operador
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "16px", marginBottom: "24px" }}>
-            {/* ... (El código anterior de las 4 tarjetas de Alertas Críticas, Pendientes, etc.) ... */}
             <div style={{ backgroundColor: "white", padding: "20px", borderRadius: "8px", borderLeft: "4px solid #EF4444", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}>
               <span style={{ fontSize: "12px", fontWeight: "bold", color: "#EF4444" }}>ALERTAS CRÍTICAS</span>
               <div style={{ display: "flex", alignItems: "baseline", gap: "10px", marginTop: "10px" }}>
@@ -164,10 +235,9 @@ export default function HistorialAlertasPage() {
           </div>
         )}
 
-        {/* Tabla (El contenedor es igual para ambos) */}
+        {/* Tabla */}
         <div style={{ backgroundColor: "white", borderRadius: "8px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)", overflow: "hidden" }}>
           
-          {/* Barra de Filtros (Solo operadores) */}
           {!esBombero && (
             <div style={{ padding: "16px 20px", borderBottom: "1px solid #E5E7EB", display: "flex", gap: "12px", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "#4B5563", fontWeight: "500" }}>
@@ -192,7 +262,6 @@ export default function HistorialAlertasPage() {
             <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
               <thead style={{ backgroundColor: "#F9FAFB", borderBottom: "1px solid #E5E7EB" }}>
                 <tr>
-                  {/* Columnas dinámicas según el rol */}
                   <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>CÓDIGO</th>
                   {!esBombero && <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>TIPO</th>}
                   <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>DESCRIPCIÓN / ORDEN</th>
@@ -214,7 +283,6 @@ export default function HistorialAlertasPage() {
                       <tr key={item.id_alerta} style={{ borderBottom: "1px solid #E5E7EB" }}>
                         <td style={{ padding: "16px 20px", fontSize: "14px", fontWeight: "500", color: "#111827" }}>{item.codigo}</td>
                         
-                        {/* Ocultamos el TIPO de alerta para el bombero */}
                         {!esBombero && <td style={{ padding: "16px 20px", fontSize: "14px", color: "#374151" }}>{item.tipo}</td>}
                         
                         <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563", maxWidth: "300px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -240,7 +308,6 @@ export default function HistorialAlertasPage() {
                           {new Date(item.fecha_hora).toLocaleString()}
                         </td>
                         
-                        {/* Botón de Gestionar solo para operadores */}
                         {!esBombero && (
                           <td style={{ padding: "16px 20px", textAlign: "right" }}>
                             <button 
@@ -271,11 +338,12 @@ export default function HistorialAlertasPage() {
           objetivo={{ tipo: 'aviso', aviso: alertaSeleccionada }}
           zonas={zonas}
           incidentesActivos={incidentesActivos}
+          focosSatelitales={[]}
           loading={procesando}
           onClose={() => setAlertaSeleccionada(null)}
-          onConfirmarAbrir={(data) => { /* lógica */ }}
-          onConfirmarSoloVerificar={(id) => { /* lógica */ }}
-          onVincularExistente={(aviso, inc) => { /* lógica */ }}
+          onConfirmarAbrir={handleConfirmarAbrir}
+          onConfirmarSoloVerificar={handleConfirmarSoloVerificar}
+          onVincularExistente={handleVincularExistente}
         />
       )}
     </AppLayout>

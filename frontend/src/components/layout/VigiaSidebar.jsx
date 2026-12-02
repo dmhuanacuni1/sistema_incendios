@@ -25,22 +25,25 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
   const { sidebarAbierto, setSidebarAbierto, colapsado, setColapsado } = useVigia();
   const { rolActivo, vistaIncidente, setVistaIncidente, navBadges } = useOperacion();
   const navigate = useNavigate();
+  
   const rol = usuario?.rol;
   const nombre = usuario?.persona?.nombres || usuario?.nombre_usuario || "Operador";
   const inicial = nombre.trim().charAt(0).toUpperCase() || "V";
+  
   const enDashboard = pathname === "/dashboard";
   const enRecursos = pathname.startsWith("/recursos");
   const enBrigadas = pathname.startsWith("/brigadas");
   const enZonas = pathname.startsWith("/zonas-riesgo");
-  const enIncidentes =
-    pathname.startsWith("/incidentes") || pathname.startsWith("/emergencia");
+  const enIncidentes = pathname.startsWith("/incidentes") || pathname.startsWith("/emergencia");
   const enUsuarios = pathname.startsWith("/usuarios");
-  const esCiudadanoVista = rol === "CIUDADANO" || rolActivo === "CIUDADANO";
-  const esBomberoVista = rol === "BOMBERO" || rolActivo === "BOMBERO";
   const enAlertas = pathname.startsWith("/alertas");
   const enMisAlertas = pathname.startsWith("/mis-alertas");
-  const [incidentesAbierto, setIncidentesAbierto] = useState(enIncidentes);
   
+  const esCiudadanoVista = rol === "CIUDADANO" || rolActivo === "CIUDADANO";
+  const esBomberoVista = rol === "BOMBERO" || rolActivo === "BOMBERO";
+
+  const [incidentesAbierto, setIncidentesAbierto] = useState(enIncidentes);
+
   useEffect(() => {
     if (enIncidentes) {
       setIncidentesAbierto(true);
@@ -112,6 +115,8 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
         <nav className="vg-nav" aria-label="Módulos del sistema">
           <p className="vg-nav-titulo">Módulos</p>
           <ul className="vg-nav-lista">
+            
+            {/* 0. Panel Principal */}
             <li>
               <Link
                 to="/dashboard"
@@ -125,6 +130,8 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 <span className="vg-nav-texto">Panel principal</span>
               </Link>
             </li>
+
+            {/* 1. Recursos y Estaciones */}
             {OPERATIVOS.includes(rol) && (
               <li>
                 <Link
@@ -140,6 +147,8 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 </Link>
               </li>
             )}
+
+            {/* 2. Brigadas */}
             {OPERATIVOS.includes(rol) && (
               <li>
                 <Link
@@ -155,6 +164,8 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 </Link>
               </li>
             )}
+
+            {/* 3. Zonas de Riesgo */}
             {(OPERATIVOS.includes(rol) || rol === "CIUDADANO") && (
               <li>
                 <Link
@@ -172,6 +183,8 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 </Link>
               </li>
             )}
+
+            {/* 4. Incidentes (Dropdown) */}
             <li>
               {esCiudadanoVista ? (
                 <Link
@@ -233,92 +246,18 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                       })}
                     </ul>
                   )}
-
                 </>
-
               )}
             </li>
-            {OPERATIVOS.includes(rol) && (
-              <li>
-                <Link
-                  to="/brigadas"
-                  className={`vg-nav-enlace${enBrigadas ? " activo" : ""}`}
-                  onClick={() => setSidebarAbierto(false)}
-                  title={colapsado ? "Brigadas" : undefined}
-                  aria-current={enBrigadas ? "page" : undefined}
-                >
-                  <span className="vg-nav-numero">2</span>
-                  <Icono nombre="escudo" tamano={18} />
-                  <span className="vg-nav-texto">Brigadas</span>
-                </Link>
-              </li>
-            )}
-            {(OPERATIVOS.includes(rol) || rol === "CIUDADANO") && (
-              <li>
-                <Link
-                  to="/zonas-riesgo"
-                  className={`vg-nav-enlace${enZonas ? " activo" : ""}`}
-                  onClick={() => setSidebarAbierto(false)}
-                  title={colapsado ? "Zonas de Riesgo" : undefined}
-                  aria-current={enZonas ? "page" : undefined}
-                >
-                  <span className="vg-nav-numero">
-                    {OPERATIVOS.includes(rol) ? "3" : "2"}
-                  </span>
-                  <Icono nombre="ubicacion" tamano={18} />
-                  <span className="vg-nav-texto">Zonas de Riesgo</span>
-                </Link>
-              </li>
-            )}
-            {OPERATIVOS.includes(rol) && (
-              <li>
-                <button
-                  type="button"
-                  className={`vg-nav-enlace inc-nav-toggle${enModuloRecursos ? " activo" : ""}`}
-                  onClick={handleClickRecursos}
-                  title={colapsado ? "Recursos y Estaciones" : undefined}
-                  aria-expanded={recursosAbierto}
-                >
-                  <span className="vg-nav-numero">4</span>
-                  <Icono nombre="estacion" tamano={18} />
-                  <span className="vg-nav-texto">Recursos y Estaciones</span>
-                  <span
-                    className={`inc-nav-chevron${recursosAbierto ? " abierto" : ""}`}
-                    aria-hidden="true"
-                  >
-                    <Icono nombre="chevronDerecha" tamano={14} />
-                  </span>
-                </button>
 
-                {recursosAbierto && (
-                  <ul className="inc-nav-submenu" aria-label="Vistas de Recursos y Estaciones">
-                    {itemsSubmenuRecursos.map((item) => {
-                      const activo = enModuloRecursos && vistaRecursos === item.id;
-                      return (
-                        <li key={item.id}>
-                          <button
-                            type="button"
-                            className={`inc-nav-subitem${activo ? " activo" : ""}`}
-                            onClick={() => handleSeleccionarVistaRecursos(item.ruta)}
-                            aria-current={activo ? "page" : undefined}
-                          >
-                            <Icono nombre={item.icono} tamano={15} />
-                            <span className="inc-nav-subtexto">{item.label}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </li>
-            )}
+            {/* 5. Alertas y Notificaciones (Admin/Operador/Bombero) */}
             {(rol === "ADMINISTRADOR" || rol === "OPERADOR" || rol === "BOMBERO") && (
               <li>
                 <Link
                   to="/alertas"
                   className={`vg-nav-enlace${enAlertas ? " activo" : ""}`}
                   onClick={() => setSidebarAbierto(false)}
-                  title={colapsado ? "Alertas y Notificaciones" : undefined}
+                  title={colapsado ? "Mis Alertas / Asignaciones" : undefined}
                   aria-current={enAlertas ? "page" : undefined}
                 >
                   <span className="vg-nav-numero">5</span>
@@ -327,13 +266,15 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 </Link>
               </li>
             )}
+
+            {/* 3. Mis Notificaciones (Ciudadano) */}
             {rol === "CIUDADANO" && (
               <li>
                 <Link
                   to="/mis-alertas"
                   className={`vg-nav-enlace${enMisAlertas ? " activo" : ""}`}
                   onClick={() => setSidebarAbierto(false)}
-                  title={colapsado ? "Mis Alertas" : undefined}
+                  title={colapsado ? "Mis Notificaciones" : undefined}
                   aria-current={enMisAlertas ? "page" : undefined}
                 >
                   <span className="vg-nav-numero">3</span>
@@ -368,7 +309,7 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                     title={colapsado ? "Usuarios" : undefined}
                     aria-current={enUsuarios ? "page" : undefined}
                   >
-                    <span className="vg-nav-numero">5</span>
+                    <span className="vg-nav-numero">6</span>
                     <Icono nombre="usuario" tamano={18} />
                     <span className="vg-nav-texto">Usuarios</span>
                   </Link>
