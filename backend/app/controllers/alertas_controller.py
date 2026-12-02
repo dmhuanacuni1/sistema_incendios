@@ -35,25 +35,25 @@ class AlertasController:
         return success_response(message="Recepción confirmada correctamente")
 
     def historial(self):
-        """Para Operador/Admin (ven todo) y Bombero (ve solo sus asignaciones)."""
+        """Historial de alertas dirigidas al usuario autenticado (cualquier rol)."""
         usuario = g.usuario
         rol_usuario = getattr(getattr(usuario, "rol", None), "nombre_rol", "")
-        
-        # Ahora permitimos al Bombero
+
         if rol_usuario not in ["ADMINISTRADOR", "OPERADOR", "BOMBERO"]:
             raise ValidationError("No tiene permisos para ver el historial de alertas.")
 
-        # Base de la consulta: excluimos los reportes de ciudadanos
-        query = Alerta.query.filter(~Alerta.mensaje.like("✅ REPORTE REGISTRADO%"))
-
-        # Si es BOMBERO, hacemos JOIN con la tabla de destinatarios para que solo vea las suyas
-        if rol_usuario == "BOMBERO":
-            query = query.join(AlertaDestinatario).filter(
-                AlertaDestinatario.id_persona == usuario.id_persona
+        # Base: excluir reportes ciudadanos (no aplican a esta bandeja)
+        query = (
+            Alerta.query
+            .join(AlertaDestinatario)
+            .filter(
+                AlertaDestinatario.id_persona == usuario.id_persona,
+                ~Alerta.mensaje.like("✅ REPORTE REGISTRADO%"),
             )
+        )
 
         alertas = query.order_by(Alerta.fecha_hora.desc()).limit(100).all()
-        
+
         data = []
         for a in alertas:
             prioridad = "Media"
@@ -65,7 +65,7 @@ class AlertasController:
             if a.incidente and a.incidente.ubicacion:
                 ubicacion = a.incidente.ubicacion
 
-            estado = "Pendiente" 
+            estado = "Pendiente"
             if prioridad == "Crítica": estado = "Alerta Inmediata"
             elif prioridad == "Baja": estado = "Atendida"
 
@@ -80,5 +80,5 @@ class AlertasController:
                 "estado": estado,
                 "fecha_hora": a.fecha_hora.isoformat()
             })
-        
+
         return success_response(data=data, message="Historial de alertas")
