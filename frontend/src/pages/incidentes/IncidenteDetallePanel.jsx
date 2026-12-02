@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   claseEstadoBrigada,
   estadoAsignacion,
@@ -221,6 +221,17 @@ export function IncidenteDetallePanel({
       setDescDano('');
     }
   }, [evaluacion, incidente?.id_incidente]);
+
+  // Mantener estos hooks antes del retorno temprano para que el panel pueda
+  // renderizar primero mientras se carga el incidente sin cambiar el orden de hooks.
+  const informeFinal = useMemo(
+    () => informes.find((inf) => Boolean(inf.es_final)) || null,
+    [informes]
+  );
+  const informesCampo = useMemo(
+    () => informes.filter((inf) => !inf.es_final),
+    [informes]
+  );
 
   if (!incidente) {
     const sugeridos = [...incidentes]
@@ -601,15 +612,6 @@ export function IncidenteDetallePanel({
       e.target.value = '';
     }
   }
-
-  const informeFinal = useMemo(
-    () => informes.find((inf) => Boolean(inf.es_final)) || null,
-    [informes]
-  );
-  const informesCampo = useMemo(
-    () => informes.filter((inf) => !inf.es_final),
-    [informes]
-  );
 
   function iniciarEdicionInformeFinal() {
     if (!informeFinal) return;

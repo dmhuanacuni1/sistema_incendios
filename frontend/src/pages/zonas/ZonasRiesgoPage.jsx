@@ -768,7 +768,6 @@ export default function ZonasRiesgoPage() {
           </form>
         </section>}
 
-<<<<<<< HEAD
         {puedeVerInspecciones && vistaActiva === "historial-inspecciones" && (() => {
           const listaInsp = todasInspecciones.filter(
             (i) =>
@@ -859,8 +858,6 @@ export default function ZonasRiesgoPage() {
           );
         })()}
 
-=======
->>>>>>> origin/main
         {puedeVerInspecciones && vistaActiva === "historial-inspecciones" && (() => {
           const listaInsp = todasInspecciones.filter(
             (i) =>

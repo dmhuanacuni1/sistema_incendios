@@ -77,6 +77,10 @@ export function catalogoRecursos(tipoRecurso = "") {
   return api(`/recursos/catalogo${consulta}`);
 }
 
+export function inventarioRecursos() {
+  return api("/recursos/inventario");
+}
+
 export function asignar(tipo, id, datos = {}) {
   return api(`/recursos/${tipo}/${id}/asignaciones`, { method: "POST", body: datos });
 }

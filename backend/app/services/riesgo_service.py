@@ -38,14 +38,11 @@ def recalcular_nivel_zona(zona):
     return calcular_nivel_riesgo(zona.temperatura, zona.humedad, zona.velocidad_viento)
 
 
-<<<<<<< HEAD
-=======
 # ---------------------------------------------------------------------------
 # Validacion de duplicados (nombre y ubicacion)
 # ---------------------------------------------------------------------------
 
 # Dos zonas cuyo centro este a menos de esta distancia (30 m) se consideran en el mismo punto.
->>>>>>> origin/main
 DISTANCIA_DUPLICADO_KM = 0.03
 
 

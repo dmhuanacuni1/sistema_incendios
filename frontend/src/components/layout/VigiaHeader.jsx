@@ -9,6 +9,7 @@ const TITULOS = [
   ["/recursos/estaciones/nueva", "Nueva Estación"],
   ["/recursos/unidades/nueva", "Nueva Unidad o Recurso"],
   ["/recursos/consultar", "Consulta detallada"],
+  ["/recursos/inventario", "Recursos por estación"],
   ["/recursos", "Recursos y Estaciones"],
   ["/brigadas/nueva", "Nueva Brigada"],
   ["/brigadas/consultar", "Consulta de Brigadas"],
