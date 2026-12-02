@@ -263,6 +263,7 @@ export default function HistorialAlertasPage() {
               <thead style={{ backgroundColor: "#F9FAFB", borderBottom: "1px solid #E5E7EB" }}>
                 <tr>
                   <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>CÓDIGO</th>
+                  <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>INCIDENTE</th>
                   {!esBombero && <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>TIPO</th>}
                   <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>DESCRIPCIÓN / ORDEN</th>
                   <th style={{ padding: "12px 20px", fontSize: "12px", color: "#6B7280", fontWeight: "600" }}>UBICACIÓN</th>
@@ -273,16 +274,19 @@ export default function HistorialAlertasPage() {
               </thead>
               <tbody>
                 {cargando ? (
-                  <tr><td colSpan={esBombero ? 5 : 7} style={{ padding: "30px", textAlign: "center", color: "#6B7280" }}>Cargando datos...</td></tr>
+                  <tr><td colSpan={esBombero ? 6 : 8} style={{ padding: "30px", textAlign: "center", color: "#6B7280" }}>Cargando datos...</td></tr>
                 ) : datosFiltrados.length === 0 ? (
-                  <tr><td colSpan={esBombero ? 5 : 7} style={{ padding: "30px", textAlign: "center", color: "#6B7280" }}>No hay registros disponibles.</td></tr>
+                  <tr><td colSpan={esBombero ? 6 : 8} style={{ padding: "30px", textAlign: "center", color: "#6B7280" }}>No hay registros disponibles.</td></tr>
                 ) : (
                   datosFiltrados.map((item) => {
                     const colores = getPrioridadColor(item.prioridad);
                     return (
                       <tr key={item.id_alerta} style={{ borderBottom: "1px solid #E5E7EB" }}>
                         <td style={{ padding: "16px 20px", fontSize: "14px", fontWeight: "500", color: "#111827" }}>{item.codigo}</td>
-                        
+                        <td style={{ padding: "16px 20px", fontSize: "14px", color: "#374151" }}>
+                          {item.id_incidente ? `#${item.id_incidente}` : "-"}
+                        </td>
+
                         {!esBombero && <td style={{ padding: "16px 20px", fontSize: "14px", color: "#374151" }}>{item.tipo}</td>}
                         
                         <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563", maxWidth: "300px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
