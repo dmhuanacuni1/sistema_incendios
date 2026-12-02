@@ -32,6 +32,12 @@ const SUBMENU_RECURSOS = [
   },
   { id: "consulta", label: "Consulta", icono: "historial", ruta: "/recursos/consultar" },
   {
+    id: "inventario",
+    label: "Inventario por recurso",
+    icono: "capas",
+    ruta: "/recursos/inventario",
+  },
+  {
     id: "atencion",
     label: "Atención por estación",
     icono: "incidente",
@@ -64,9 +70,11 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
       : "bajas"
     : pathname.startsWith("/recursos/unidades/nueva")
       ? "alta"
-      : pathname.startsWith("/recursos/consultar")
-        ? "consulta"
-        : "estaciones";
+      : pathname.startsWith("/recursos/inventario")
+        ? "inventario"
+        : pathname.startsWith("/recursos/consultar")
+          ? "consulta"
+          : "estaciones";
   const enBrigadas = pathname.startsWith("/brigadas");
   const enZonas = pathname.startsWith("/zonas-riesgo");
   const enIncidentes =

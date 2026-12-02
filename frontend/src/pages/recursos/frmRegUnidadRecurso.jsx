@@ -12,20 +12,23 @@ const VACIO = {
   id_catalogo: "",
   nombre: "",
   tipo_recurso: "equipo",
-  cantidad: "",
+  cantidad: "1",
   descripcion: "",
   unidad_medida: "",
+  id_estacion: "",
 };
 const TIPOS_RECURSO = ["equipo", "herramienta", "insumo"];
 
 export default function FrmRegUnidadRecurso() {
   const [searchParams] = useSearchParams();
-  // Al venir desde la ficha de una estación, la estación queda implícita;
-  // en el alta general el registro se crea sin estación y se asigna después.
+  // Al venir desde la ficha de una estación, la estación queda preseleccionada.
   const idEstacionParam = Number(searchParams.get("estacion")) || null;
-  const { cargarEstaciones } = useVigia();
+  const { estaciones, cargarEstaciones } = useVigia();
   const [categoria, setCategoria] = useState("UNIDAD");
-  const [form, setForm] = useState(VACIO);
+  const [form, setForm] = useState({
+    ...VACIO,
+    id_estacion: idEstacionParam ? String(idEstacionParam) : "",
+  });
   const [catalogo, setCatalogo] = useState([]);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -46,6 +49,10 @@ export default function FrmRegUnidadRecurso() {
     };
   }, []);
 
+  const estacionesActivas = (estaciones || []).filter(
+    (estacion) => (estacion.estado || "ACTIVA") === "ACTIVA"
+  );
+
   function cambiar(event) {
     const { name, value } = event.target;
     setForm((actual) => {
@@ -56,7 +63,7 @@ export default function FrmRegUnidadRecurso() {
           siguiente.tipo_recurso = elegido.tipo_recurso;
           siguiente.unidad_medida = elegido.unidad_medida || "";
           siguiente.descripcion = elegido.descripcion || actual.descripcion;
-          siguiente.cantidad = elegido.tipo_recurso === "insumo" ? actual.cantidad : "1";
+          siguiente.cantidad = elegido.tipo_recurso === "insumo" ? actual.cantidad || "1" : "1";
         }
       }
       return siguiente;
@@ -80,13 +87,13 @@ export default function FrmRegUnidadRecurso() {
     event.preventDefault();
     setError("");
     setMensaje("");
-    const cantidad = esInsumo ? form.cantidad : "1";
+    const cantidad = Math.max(1, Number.parseInt(form.cantidad, 10) || 1);
     const identidad = form.id_catalogo === "__nuevo__"
       ? { nombre: form.nombre, tipo_recurso: form.tipo_recurso }
       : { id_catalogo: form.id_catalogo };
     const datos = {
       categoria,
-      id_estacion: idEstacionParam,
+      id_estacion: form.id_estacion ? Number(form.id_estacion) : null,
       descripcion: form.descripcion,
       unidad_medida: form.unidad_medida,
       ...(categoria === "UNIDAD"
@@ -97,18 +104,20 @@ export default function FrmRegUnidadRecurso() {
           }
         : {
             ...identidad,
-            codigo: form.codigo,
             cantidad,
           }),
     };
     setGuardando(true);
     try {
       const respuesta = await estacionesService.registrarUnidadRecurso(datos);
-      setMensaje(
-        `${respuesta.mensaje || "Registrado correctamente."} · ${
-          respuesta.registro?.codigo || respuesta.registro?.identificador || ""
-        }`.trim()
-      );
+      const registros = Array.isArray(respuesta.registros)
+        ? respuesta.registros
+        : [respuesta.registro].filter(Boolean);
+      const codigos = registros.map((registro) => registro.codigo).filter(Boolean);
+      const detalleCodigos = codigos.length
+        ? ` · ${codigos.slice(0, 8).join(", ")}${codigos.length > 8 ? ` y ${codigos.length - 8} más` : ""}`
+        : "";
+      setMensaje(`${respuesta.mensaje || "Registrado correctamente."}${detalleCodigos}`);
       await cargarEstaciones();
       setForm((actual) => ({
         ...actual,
@@ -117,7 +126,7 @@ export default function FrmRegUnidadRecurso() {
         capacidad: "",
         id_catalogo: "",
         nombre: "",
-        cantidad: "",
+        cantidad: "1",
         descripcion: "",
         unidad_medida: "",
       }));
@@ -134,12 +143,14 @@ export default function FrmRegUnidadRecurso() {
         <h1>Registrar unidad o recurso</h1>
         <p className="bajada">
           El nombre del recurso viene del catálogo y puede repetirse en otras estaciones;
-          la identidad es el <strong>código</strong>. El administrador y el estado inicial (
-          <strong>Disponible</strong>) se asignan automáticamente.
+          la identidad es el <strong>código</strong>, que se genera automáticamente. Los
+          equipos y herramientas se registran por cantidad: cada objeto recibe su propio
+          código. Los insumos se guardan como un lote.
         </p>
         {idEstacionParam && (
           <p className="ok">
-            La estación queda asignada automáticamente porque vienes de su ficha.
+            La estación queda preseleccionada porque vienes de su ficha; puedes cambiarla
+            antes de registrar.
           </p>
         )}
 
@@ -217,15 +228,27 @@ export default function FrmRegUnidadRecurso() {
                   </select>
                 </label>
                 <Campo
-                  id="reg-codigo-recurso"
-                  name="codigo"
-                  etiqueta="Código del objeto (se genera si se deja vacío)"
-                  value={form.codigo}
+                  id="reg-cantidad"
+                  name="cantidad"
+                  etiqueta={
+                    esInsumo
+                      ? "Cantidad del lote (entero > 0)"
+                      : "Cantidad de objetos (cada uno con código automático)"
+                  }
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={form.cantidad}
                   onChange={cambiar}
-                  maxLength={50}
-                  placeholder={esInsumo ? "Ej. INS-0027" : "Ej. HER-0027"}
+                  placeholder="1"
+                  required
                 />
               </div>
+
+              <p className="me-ayuda-stock">
+                Los códigos se asignan automáticamente con el prefijo del tipo:
+                EQU-0001, HER-0001 o INS-0001. No hace falta escribirlos.
+              </p>
 
               {form.id_catalogo === "__nuevo__" && (
                 <div className="rejilla">
@@ -255,21 +278,25 @@ export default function FrmRegUnidadRecurso() {
                   </label>
                 </div>
               )}
-
-              <Campo
-                id="reg-cantidad"
-                name="cantidad"
-                etiqueta={esInsumo ? "Cantidad del lote (entero > 0)" : "Cantidad (1 por objeto)"}
-                type="number"
-                min="1"
-                step="1"
-                value={esInsumo ? form.cantidad : "1"}
-                onChange={cambiar}
-                disabled={!esInsumo}
-                required
-              />
             </>
           )}
+
+          <label className="campo" htmlFor="reg-estacion">
+            <span>Estación destino (opcional)</span>
+            <select
+              id="reg-estacion"
+              name="id_estacion"
+              value={form.id_estacion}
+              onChange={cambiar}
+            >
+              <option value="">Sin asignar (se puede asignar después)</option>
+              {estacionesActivas.map((estacion) => (
+                <option key={estacion.id_estacion} value={estacion.id_estacion}>
+                  {estacion.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
 
           <div className="rejilla">
             <Campo
@@ -300,7 +327,7 @@ export default function FrmRegUnidadRecurso() {
               {guardando ? "Guardando…" : "Registrar"}
             </button>
             <Link to="/recursos">Volver a estaciones</Link>
-            <Link to="/recursos/consultar">Consultar infraestructura →</Link>
+            <Link to="/recursos/inventario">Ver inventario por recurso →</Link>
           </div>
         </form>
       </section>

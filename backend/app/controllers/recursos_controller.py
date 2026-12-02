@@ -18,10 +18,25 @@ def _error(exc):
 def ctrlCURegistrarUnidadRecurso():
     """CU-02: alta de unidad o recurso ligada a la estación elegida."""
     try:
-        registro = recursos_service.crear_unidad_recurso(_datos(), g.usuario)
+        registros = recursos_service.crear_unidad_recurso(_datos(), g.usuario)
     except ErrorModulo as exc:
         return _error(exc)
-    return jsonify({"mensaje": "Registrado correctamente", "registro": registro}), 201
+    if isinstance(registros, dict):
+        registros = [registros]
+    total = len(registros)
+    mensaje = (
+        "Registrado correctamente"
+        if total == 1
+        else f"{total} recursos registrados con códigos automáticos"
+    )
+    return jsonify(
+        {
+            "mensaje": mensaje,
+            "registro": registros[0],
+            "registros": registros,
+            "cantidad": total,
+        }
+    ), 201
 
 
 def ctrlEditarUnidadRecurso(tipo, id_registro):
@@ -70,6 +85,14 @@ def ctrlCatalogo():
     except ErrorModulo as exc:
         return _error(exc)
     return jsonify({"catalogo": catalogo})
+
+
+def ctrlInventarioPorRecurso():
+    """Vista consolidada: qué recursos hay y en qué estación están."""
+    try:
+        return jsonify(inventario_service.inventario_por_recurso())
+    except ErrorModulo as exc:
+        return _error(exc)
 
 
 def ctrlAsignar(tipo, id_registro):

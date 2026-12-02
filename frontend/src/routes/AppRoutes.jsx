@@ -10,6 +10,7 @@ import UsuariosPage from "../pages/usuarios/UsuariosPage";
 import FrmRegEstacion from "../pages/recursos/frmRegEstacion";
 import FrmRegUnidadRecurso from "../pages/recursos/frmRegUnidadRecurso";
 import ConsultaRecursosPage from "../pages/recursos/ConsultaRecursosPage";
+import InventarioRecursosPage from "../pages/recursos/InventarioRecursosPage";
 import RecursosEstacionesPage from "../pages/recursos/RecursosEstacionesPage";
 import BrigadasPage from "../pages/brigadas/BrigadasPage";
 import FrmRegBrigada from "../pages/brigadas/frmRegBrigada";
@@ -78,6 +79,7 @@ export default function AppRoutes() {
       <Route path="/recursos/estaciones/nueva" element={<RutaPrivada soloAdmin><FrmRegEstacion /></RutaPrivada>} />
       <Route path="/recursos/unidades/nueva" element={<RutaPrivada soloAdmin><FrmRegUnidadRecurso /></RutaPrivada>} />
       <Route path="/recursos/consultar" element={<RutaPrivada roles={ROLES_OPERATIVOS}><ConsultaRecursosPage /></RutaPrivada>} />
+      <Route path="/recursos/inventario" element={<RutaPrivada roles={ROLES_OPERATIVOS}><InventarioRecursosPage /></RutaPrivada>} />
       <Route
         path="/reportes/bajas"
         element={<RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}><ReportesBajasPage /></RutaPrivada>}

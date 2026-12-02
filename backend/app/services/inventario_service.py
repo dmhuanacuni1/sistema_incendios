@@ -778,6 +778,102 @@ def stock_por_estacion(id_estacion):
     return filas
 
 
+def inventario_por_recurso():
+    """Inventario consolidado: cada recurso y las estaciones donde está.
+
+    Es la vista inversa de `stock_por_estacion`: sirve para responder
+    «¿en qué estación está este recurso?» sin recorrer estación por estación.
+    """
+    exigir_modelo("Inventario por recurso")
+    registros = Recurso.query.order_by(Recurso.nombre, Recurso.id_recurso).all()
+    esquema_compat.cargar_extras(Recurso, registros)
+    ids = [registro.id_recurso for registro in registros]
+    bajas = esquema_compat.ids_con_baja("recursos", ids) if ids else set()
+    estaciones = {estacion.id_estacion: estacion for estacion in Estacion.query.all()}
+
+    grupos = {}
+    for registro in registros:
+        if getattr(registro, "fecha_baja", None) is not None:
+            continue
+        if registro.estado == "DE_BAJA" or registro.id_recurso in bajas:
+            continue
+        cantidad = _cantidad_segura(registro.cantidad)
+        if cantidad <= 0:
+            continue
+
+        nombre = (registro.nombre or "").strip() or "Sin nombre"
+        if registro.id_catalogo is not None:
+            clave = ("catalogo", registro.id_catalogo)
+        else:
+            clave = (
+                "libre",
+                str(registro.tipo_recurso or "").lower(),
+                nombre.lower(),
+            )
+
+        grupo = grupos.get(clave)
+        if grupo is None:
+            grupo = {
+                "id_catalogo": registro.id_catalogo,
+                "nombre": nombre,
+                "tipo_recurso": registro.tipo_recurso,
+                "unidad_medida": None,
+                "total": 0,
+                "sin_asignar": 0,
+                "estaciones": {},
+                "codigos": [],
+            }
+            grupos[clave] = grupo
+        if not grupo["unidad_medida"]:
+            grupo["unidad_medida"] = getattr(registro, "unidad_medida", None)
+
+        grupo["total"] += cantidad
+        if registro.codigo:
+            grupo["codigos"].append(registro.codigo)
+
+        if registro.id_estacion is None:
+            grupo["sin_asignar"] += cantidad
+            continue
+
+        estacion = estaciones.get(registro.id_estacion)
+        detalle = grupo["estaciones"].get(registro.id_estacion)
+        if detalle is None:
+            detalle = {
+                "id_estacion": registro.id_estacion,
+                "nombre": estacion.nombre if estacion is not None else "Sin asignar",
+                "cantidad": 0,
+                "registros": 0,
+                "codigos": [],
+            }
+            grupo["estaciones"][registro.id_estacion] = detalle
+        detalle["cantidad"] += cantidad
+        detalle["registros"] += 1
+        if registro.codigo:
+            detalle["codigos"].append(registro.codigo)
+
+    recursos = []
+    for grupo in grupos.values():
+        grupo["estaciones"] = sorted(
+            grupo["estaciones"].values(),
+            key=lambda item: (-item["cantidad"], item["nombre"].lower()),
+        )
+        grupo["codigos"].sort()
+        recursos.append(grupo)
+    recursos.sort(key=lambda item: item["nombre"].lower())
+
+    total_unidades = sum(item["total"] for item in recursos)
+    sin_asignar = sum(item["sin_asignar"] for item in recursos)
+    return {
+        "recursos": recursos,
+        "totales": {
+            "tipos": len(recursos),
+            "unidades": total_unidades,
+            "asignados": total_unidades - sin_asignar,
+            "sin_asignar": sin_asignar,
+        },
+    }
+
+
 def _crear_registro_stock(catalogo, id_estacion, cantidad, usuario, motivo, clave):
     """Alta de un objeto/lote con código automático y auditoría de asignación."""
     # PostgreSQL exige el código en el propio INSERT: se genera antes de persistir.
