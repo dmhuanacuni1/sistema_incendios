@@ -38,6 +38,14 @@ def recalcular_nivel_zona(zona):
     return calcular_nivel_riesgo(zona.temperatura, zona.humedad, zona.velocidad_viento)
 
 
+<<<<<<< HEAD
+=======
+# ---------------------------------------------------------------------------
+# Validacion de duplicados (nombre y ubicacion)
+# ---------------------------------------------------------------------------
+
+# Dos zonas cuyo centro este a menos de esta distancia (30 m) se consideran en el mismo punto.
+>>>>>>> origin/main
 DISTANCIA_DUPLICADO_KM = 0.03
 
 
@@ -193,7 +201,7 @@ def resolver_link_ubicacion(texto):
 
 
 def listar_zonas(nivel_riesgo=None, estado=None):
-    """Retorna todas las zonas indicando si provienen de una solicitud ciudadana."""
+    """Retorna todas las zonas de riesgo registradas."""
     query = ZonaRiesgo.query
 
     if nivel_riesgo:
@@ -202,21 +210,7 @@ def listar_zonas(nivel_riesgo=None, estado=None):
         query = query.filter(ZonaRiesgo.estado == estado)
 
     zonas = query.order_by(ZonaRiesgo.created_at.desc()).all()
-    aprobadas = (
-        SolicitudZona.query.filter(
-            SolicitudZona.id_zona.isnot(None),
-            SolicitudZona.estado == "APROBADA",
-        ).all()
-    )
-    por_zona = {s.id_zona: s for s in aprobadas}
-    resultado = []
-    for z in zonas:
-        item = z.to_dict()
-        sol = por_zona.get(z.id_zona)
-        item["origen_ciudadano"] = sol is not None
-        item["solicitado_por"] = sol.to_dict()["solicitante_nombre"] if sol else None
-        resultado.append(item)
-    return resultado
+    return [z.to_dict() for z in zonas]
 
 
 def obtener_zona(id_zona):

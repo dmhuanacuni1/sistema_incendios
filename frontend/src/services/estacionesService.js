@@ -24,8 +24,11 @@ export function cambiarEstadoEstacion(idEstacion, estado, datos = {}) {
   });
 }
 
-export function moverSector(idEstacion, datos) {
-  return api(`/estaciones/${idEstacion}/mover-sector`, { method: "POST", body: datos });
+export function asignarBrigadas(idEstacion, idsBrigadas) {
+  return api(`/estaciones/${idEstacion}/brigadas`, {
+    method: "POST",
+    body: { ids_brigadas: idsBrigadas.map(Number) },
+  });
 }
 
 export function cercanas(idEstacion) {
@@ -40,6 +43,23 @@ export function registrarAtencion(idEstacion, datos) {
   return api(`/estaciones/${idEstacion}/incidentes`, { method: "POST", body: datos });
 }
 
+export function stock(idEstacion) {
+  return api(`/estaciones/${idEstacion}/stock`);
+}
+
+export function ajustarStock(idEstacion, idCatalogo, delta, motivo = "") {
+  return api(`/estaciones/${idEstacion}/stock`, {
+    method: "POST",
+    body: {
+      id_catalogo: Number(idCatalogo),
+      delta: Number(delta),
+      motivo,
+      // Evita duplicar un ajuste si el usuario pulsa dos veces rápido.
+      clave_operacion: `stock-${idEstacion}-${idCatalogo}-${delta}-${Date.now()}`,
+    },
+  });
+}
+
 export function listarLlamadas(idEstacion) {
   return api(`/estaciones/${idEstacion}/llamadas`);
 }
@@ -50,6 +70,27 @@ export function registrarLlamada(idEstacion, datos) {
 
 export function registrarUnidadRecurso(datos) {
   return api("/recursos", { method: "POST", body: datos });
+}
+
+export function catalogoRecursos(tipoRecurso = "") {
+  const consulta = tipoRecurso ? `?tipo_recurso=${encodeURIComponent(tipoRecurso)}` : "";
+  return api(`/recursos/catalogo${consulta}`);
+}
+
+export function asignar(tipo, id, datos = {}) {
+  return api(`/recursos/${tipo}/${id}/asignaciones`, { method: "POST", body: datos });
+}
+
+export function historialAsignaciones(tipo, id) {
+  return api(`/recursos/${tipo}/${id}/asignaciones`);
+}
+
+export function moverParte(idRecurso, datos) {
+  return api(`/recursos/recurso/${idRecurso}/mover-parte`, { method: "POST", body: datos });
+}
+
+export function movimientosRecurso(idRecurso) {
+  return api(`/recursos/recurso/${idRecurso}/movimientos`);
 }
 
 export function editarUnidadRecurso(tipo, id, datos) {
@@ -94,4 +135,21 @@ export function reporteBajasCsv(filtros = {}) {
     if (valor) parametros.set(clave, valor);
   });
   return apiBlob(`/reportes/bajas?${parametros.toString()}`);
+}
+
+export function reporteAtencionEstaciones(filtros = {}) {
+  const parametros = new URLSearchParams();
+  Object.entries(filtros).forEach(([clave, valor]) => {
+    if (valor) parametros.set(clave, valor);
+  });
+  const consulta = parametros.toString();
+  return api(`/reportes/atencion-estaciones${consulta ? `?${consulta}` : ""}`);
+}
+
+export function reporteAtencionArchivo(filtros = {}, formato = "pdf") {
+  const parametros = new URLSearchParams({ formato });
+  Object.entries(filtros).forEach(([clave, valor]) => {
+    if (valor) parametros.set(clave, valor);
+  });
+  return apiBlob(`/reportes/atencion-estaciones?${parametros.toString()}`);
 }

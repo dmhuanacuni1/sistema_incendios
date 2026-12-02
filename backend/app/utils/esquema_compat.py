@@ -1,10 +1,8 @@
-"""Compatibilidad con la migración aditiva 009 sin ejecutarla automáticamente.
+"""Compatibilidad con las migraciones aditivas 009 y 011 sin ejecutarlas.
 
-El código de la revisión debe seguir funcionando en la base actual de Neon, que
-solo tiene 001-008. Por eso el modelo ORM no mapea las columnas nuevas: se leen
-y se escriben con SQL dinámico únicamente cuando existen. Si no existen, las
-funciones que dependen de ellas devuelven un error 503 claro en lugar de romper
-los listados y las altas existentes.
+Las columnas de 009 se leen/escriben con SQL dinámico solo cuando existen.
+Las tablas de 011 se mapean en el ORM, pero también se detectan aquí para
+dar un error 503 claro si una base todavía no aplicó la migración.
 """
 
 from flask import current_app, has_app_context
@@ -13,7 +11,7 @@ from sqlalchemy import bindparam, inspect, text
 from app.config.database import db
 from app.utils.errores import ErrorEsquema
 
-# Columnas agregadas por 009 (008 ya estaba aplicada: estado, motivo_baja, fecha_baja).
+# Columnas agregadas por 009/011 (008 ya estaba aplicada: estado, motivo_baja, fecha_baja).
 COLUMNAS = {
     "estaciones": {
         "telefono2", "telefono3", "responsable", "id_operador", "id_bombero",
@@ -27,6 +25,7 @@ COLUMNAS = {
     "recursos": {
         "descripcion", "unidad_medida", "justificativo_baja", "tipo_baja",
         "fecha_baja", "fecha_reactivacion", "id_estacion_reasignada",
+        "codigo", "id_catalogo",
     },
 }
 
@@ -37,6 +36,9 @@ TABLAS = {
     "estacion_incidentes",
     "alerta_brigadas",
     "alerta_zonas",
+    "catalogo_recursos",
+    "asignaciones_activos",
+    "movimientos_inventario",
 }
 
 _estado = {"listo": False, "tablas": set(), "columnas": {}}

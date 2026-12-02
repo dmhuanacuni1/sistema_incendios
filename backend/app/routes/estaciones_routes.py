@@ -41,6 +41,26 @@ def mover_sector(id_estacion):
     return estaciones_controller.ctrlMoverSector(id_estacion)
 
 
+@estaciones_bp.post("/<int:id_estacion>/brigadas")
+@rol_requerido("ADMINISTRADOR")
+def asignar_brigadas(id_estacion):
+    """Elige qué brigadas activas y libres pertenecen a la estación."""
+    return estaciones_controller.ctrlAsignarBrigadas(id_estacion)
+
+
+@estaciones_bp.get("/<int:id_estacion>/stock")
+@rol_requerido(*LECTORES)
+def stock(id_estacion):
+    return estaciones_controller.ctrlStockEstacion(id_estacion)
+
+
+@estaciones_bp.post("/<int:id_estacion>/stock")
+@rol_requerido("ADMINISTRADOR")
+def ajustar_stock(id_estacion):
+    """Ajuste agrupado por tipo: +/− crea o ajusta el registro con auditoría."""
+    return estaciones_controller.ctrlAjustarStockEstacion(id_estacion)
+
+
 @estaciones_bp.get("/<int:id_estacion>/cercanas")
 @rol_requerido(*LECTORES)
 def cercanas(id_estacion):
@@ -54,8 +74,9 @@ def incidentes(id_estacion):
 
 
 @estaciones_bp.post("/<int:id_estacion>/incidentes")
-@rol_requerido("ADMINISTRADOR", "OPERADOR")
+@rol_requerido("ADMINISTRADOR")
 def registrar_atencion(id_estacion):
+    """El administrador asigna la estación; el operador despacha brigadas después."""
     return estaciones_controller.ctrlRegistrarAtencion(id_estacion)
 
 

@@ -26,7 +26,9 @@ from app.models.gestion_recursos import (
     RegistroBaja,
 )
 from app.models.incidente import Incidente
-from app.models.usuario import Persona
+from app.models.incidente_brigada import IncidenteBrigada
+from app.models.referencias import BrigadaRef
+from app.models.usuario import Persona, Usuario
 from app.views.recursos_view import (
     estacion_a_dict,
     recurso_a_dict,
@@ -206,6 +208,185 @@ def _persona(data, campo, etiqueta):
     return id_persona
 
 
+def _operador_activo_en(estacion):
+    """Devuelve el id_persona del operador activo a cargo de la estación."""
+    esquema_compat.exigir_columna("estaciones", "id_operador", "Asignación de incidentes")
+    esquema_compat.cargar_extras(Estacion, [estacion])
+    valor = estacion.id_operador
+    if valor in (None, ""):
+        raise ErrorModulo(
+            "La estación no tiene un operador asignado", "id_operador", codigo=409
+        )
+    try:
+        id_operador = int(valor)
+    except (TypeError, ValueError):
+        raise ErrorModulo(
+            "El operador asignado a la estación no es válido", "id_operador", codigo=409
+        )
+    operador = (
+        db.session.query(Usuario)
+        .filter(Usuario.id_persona == id_operador)
+        .filter(Usuario.estado == "ACTIVO")
+        .filter(Usuario.rol.has(nombre_rol="OPERADOR"))
+        .first()
+    )
+    if operador is None:
+        raise ErrorModulo(
+            "La estación no tiene un operador activo a cargo", "id_operador", codigo=409
+        )
+    return id_operador
+
+
+def brigadas_disponibles_en(id_estacion):
+    """Brigadas activas de la estación que no están ocupadas en otro incidente."""
+    ocupadas = {
+        fila[0]
+        for fila in db.session.query(IncidenteBrigada.id_brigada)
+        .filter(IncidenteBrigada.estado_asignacion != "LIBERADA")
+        .all()
+    }
+    consulta = BrigadaRef.query.filter_by(id_estacion=id_estacion, estado="ACTIVA")
+    if ocupadas:
+        consulta = consulta.filter(~BrigadaRef.id_brigada.in_(ocupadas))
+    return consulta.order_by(BrigadaRef.nombre).all()
+
+
+def asignar_brigadas(id_estacion, datos):
+    """Asocia brigadas ACTIVAS y libres a una estación.
+
+    El responsable de elegir qué brigada se despacha después es el operador,
+    siempre que su estación esté asignada al incidente. Aquí solo se define a
+    qué estación pertenece cada brigada.
+    """
+    estacion = db.session.get(Estacion, id_estacion)
+    if estacion is None:
+        raise ErrorModulo("Estación no encontrada", codigo=404)
+    if estacion.estado == "DE_BAJA":
+        raise ErrorModulo(
+            "No se pueden asignar brigadas a una estación dada de baja",
+            "id_estacion",
+            codigo=409,
+        )
+    if not isinstance(datos, dict):
+        raise ErrorModulo("Los datos de las brigadas no son válidos")
+
+    valores = datos.get("ids_brigadas")
+    if not isinstance(valores, list) or not valores:
+        raise ErrorModulo(
+            "Selecciona al menos una brigada disponible", "ids_brigadas"
+        )
+    ids = []
+    for valor in valores:
+        try:
+            id_brigada = int(valor)
+        except (TypeError, ValueError):
+            raise ErrorModulo(
+                "Hay una brigada seleccionada que no es válida", "ids_brigadas"
+            )
+        if id_brigada <= 0:
+            raise ErrorModulo(
+                "Hay una brigada seleccionada que no es válida", "ids_brigadas"
+            )
+        if id_brigada not in ids:
+            ids.append(id_brigada)
+
+    ocupadas = {
+        fila[0]
+        for fila in db.session.query(IncidenteBrigada.id_brigada)
+        .filter(
+            or_(
+                IncidenteBrigada.estado_asignacion == "ASIGNADA",
+                IncidenteBrigada.estado_asignacion == "EN_CAMINO",
+                IncidenteBrigada.estado_asignacion == "EN_SITIO",
+            )
+        )
+        .all()
+    }
+    asignadas = []
+    for id_brigada in ids:
+        brigada = db.session.get(BrigadaRef, id_brigada)
+        if brigada is None:
+            raise ErrorModulo(
+                f"La brigada #{id_brigada} no existe", "ids_brigadas", codigo=404
+            )
+        if brigada.estado != "ACTIVA":
+            raise ErrorModulo(
+                f"La brigada '{brigada.nombre}' no está activa",
+                "ids_brigadas",
+                codigo=409,
+            )
+        if id_brigada in ocupadas:
+            raise ErrorModulo(
+                f"La brigada '{brigada.nombre}' está desplegada en otro incidente",
+                "ids_brigadas",
+                codigo=409,
+            )
+        brigada.id_estacion = id_estacion
+        asignadas.append({"id_brigada": id_brigada, "nombre": brigada.nombre})
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise ErrorModulo("No se pudieron asignar las brigadas", codigo=500)
+    return {
+        "mensaje": "Brigadas asignadas a la estación",
+        "id_estacion": id_estacion,
+        "brigadas": asignadas,
+    }
+
+
+def recursos_disponibles_en(id_estacion):
+    """Recursos no dados de baja, disponibles y con existencia mayor a cero."""
+    filas = (
+        Recurso.query.filter(Recurso.id_estacion == id_estacion)
+        .filter(Recurso.estado == "DISPONIBLE")
+        .filter(Recurso.cantidad > 0)
+        .all()
+    )
+    bajas = esquema_compat.ids_con_baja(
+        "recursos", [recurso.id_recurso for recurso in filas]
+    )
+    return [recurso for recurso in filas if recurso.id_recurso not in bajas]
+
+
+def disponibilidad_para_atencion(id_estacion):
+    """Dotación mínima exigida para asignar un incidente a una estación."""
+    estacion = db.session.get(Estacion, id_estacion)
+    if estacion is None:
+        raise ErrorModulo("Estación no encontrada", codigo=404)
+
+    faltantes = []
+    try:
+        id_operador = _operador_activo_en(estacion)
+    except ErrorModulo as exc:
+        id_operador = None
+        faltantes.append(exc.mensaje)
+
+    brigadas = brigadas_disponibles_en(id_estacion)
+    if not brigadas:
+        faltantes.append("una brigada activa disponible")
+
+    unidades = unidades_disponibles_en(id_estacion)
+    if unidades < 1:
+        faltantes.append("una unidad disponible")
+
+    recursos = recursos_disponibles_en(id_estacion)
+    if not recursos:
+        faltantes.append("un recurso con existencia disponible")
+
+    return {
+        "id_estacion": id_estacion,
+        "estacion": estacion.nombre,
+        "id_operador": id_operador,
+        "operador": getattr(estacion, "operador", None),
+        "brigadas_disponibles": len(brigadas),
+        "unidades_disponibles": unidades,
+        "recursos_disponibles": len(recursos),
+        "faltantes": faltantes,
+    }
+
+
 def _foto(data):
     """Acepta una data URL de imagen y la conserva como texto en la estación."""
     valor = data.get("foto_url")
@@ -380,6 +561,7 @@ def actualizar_estacion(id_estacion, datos, usuario=None):
     estacion = db.session.get(Estacion, id_estacion)
     if estacion is None:
         raise ErrorModulo("Estación no encontrada", codigo=404)
+    estado_anterior = estacion.estado
 
     cambios = {}
     extras = {}
@@ -484,6 +666,20 @@ def actualizar_estacion(id_estacion, datos, usuario=None):
     esquema_compat.escribir_extras(estacion, extras)
     for campo, valor in extras.items():
         setattr(estacion, campo, valor)
+
+    reasignacion_activos = None
+    if estado == "DE_BAJA" and estado_anterior != "DE_BAJA":
+        # Los activos no pueden quedar apuntando a una estación inactiva: se
+        # reasignan a la cercana o pasan a la cola "Sin asignar", con auditoría.
+        from app.services import inventario_service
+
+        reasignacion_activos = inventario_service.reasignar_activos_por_baja_estacion(
+            id_estacion,
+            extras.get("justificativo_baja") or cambios.get("motivo_baja"),
+            usuario=usuario,
+        )
+        estacion._reasignacion_activos = reasignacion_activos
+
     try:
         db.session.commit()
     except SQLAlchemyError:
@@ -629,11 +825,34 @@ def consultar(estado=None, incluir_bajas=False):
             recurso_a_dict(recurso, por_id.get(recurso.id_estacion))
         )
 
+    asignados = {}
+    if esquema_compat.tiene_tabla("estacion_incidentes") and ids:
+        for vinculo in (
+            db.session.query(EstacionIncidente)
+            .filter(EstacionIncidente.id_estacion.in_(ids))
+            .all()
+        ):
+            asignados.setdefault(vinculo.id_estacion, []).append(vinculo.id_incidente)
+
     resultado = [
         {
             **estacion_a_dict(estacion),
             "unidades": unidades[estacion.id_estacion],
             "recursos": recursos[estacion.id_estacion],
+            "incidentes_asignados": asignados.get(estacion.id_estacion, []),
+            "unidades_disponibles": sum(
+                1
+                for unidad in unidades[estacion.id_estacion]
+                if unidad["estado"] == "DISPONIBLE" and not unidad["dada_de_baja"]
+            ),
+            "recursos_disponibles": sum(
+                1
+                for recurso in recursos[estacion.id_estacion]
+                if recurso["estado"] == "DISPONIBLE"
+                and not recurso["dada_de_baja"]
+                and (recurso["cantidad"] or 0) > 0
+            ),
+            "brigadas_disponibles": len(brigadas_disponibles_en(estacion.id_estacion)),
         }
         for estacion in estaciones
     ]
@@ -823,22 +1042,57 @@ def incidentes_atendidos(id_estacion):
     ]
 
 
-def registrar_atencion(id_estacion, datos):
-    """Vincula una estación con un incidente que atendió."""
-    esquema_compat.exigir_tabla("estacion_incidentes", "Registrar atención")
-    if db.session.get(Estacion, id_estacion) is None:
+def registrar_atencion(id_estacion, datos, usuario=None):
+    """Asigna SOLO la estación a un incidente, verificando que pueda atenderlo.
+
+    Las brigadas se despachan después desde el incidente; este registro no crea
+    ni modifica asignaciones de brigadas.
+    """
+    esquema_compat.exigir_tabla("estacion_incidentes", "Asignación de incidente")
+    estacion = db.session.get(Estacion, id_estacion)
+    if estacion is None:
         raise ErrorModulo("Estación no encontrada", codigo=404)
+    if estacion.estado == "DE_BAJA":
+        raise ErrorModulo(
+            "Estación: no se puede asignar un incidente a una estación dada de baja",
+            "id_estacion",
+            codigo=409,
+        )
+    if not isinstance(datos, dict):
+        raise ErrorModulo("Los datos de la asignación no son válidos")
+    if "id_brigada" in datos:
+        raise ErrorModulo(
+            "Aquí solo se asigna la estación; las brigadas se despachan desde el incidente",
+            "id_brigada",
+        )
     try:
         id_incidente = int(datos.get("id_incidente"))
     except (TypeError, ValueError):
         raise ErrorModulo("Incidente: selecciona uno válido", "id_incidente")
-    if db.session.get(Incidente, id_incidente) is None:
+    incidente = db.session.get(Incidente, id_incidente)
+    if incidente is None:
         raise ErrorModulo("Incidente: no existe", "id_incidente")
+    if incidente.estado == "CERRADO":
+        raise ErrorModulo(
+            "Incidente: no se puede asignar una estación a un incidente CERRADO",
+            "id_incidente",
+            codigo=409,
+        )
+
+    disponibilidad = disponibilidad_para_atencion(id_estacion)
+    if disponibilidad["faltantes"]:
+        raise ErrorModulo(
+            "No se puede asignar el incidente: faltan "
+            + "; ".join(disponibilidad["faltantes"]),
+            "id_estacion",
+            codigo=409,
+        )
+
     vinculo = EstacionIncidente(
         id_estacion=id_estacion,
         id_incidente=id_incidente,
         fecha_atencion=datetime.now(timezone.utc),
-        rol=_texto_opcional(datos, "rol", "Rol", 50),
+        rol=_texto_opcional(datos, "rol", "Rol", 50) or "ESTACION_ASIGNADA",
         observaciones=_texto_opcional(datos, "observaciones", "Observaciones", 500),
     )
     db.session.merge(vinculo)
@@ -847,7 +1101,11 @@ def registrar_atencion(id_estacion, datos):
     except SQLAlchemyError:
         db.session.rollback()
         raise ErrorModulo("No se pudo registrar la atención", codigo=500)
-    return incidentes_atendidos(id_estacion)
+    disponibilidad.pop("faltantes", None)
+    return {
+        "incidentes": incidentes_atendidos(id_estacion),
+        "disponibilidad": disponibilidad,
+    }
 
 
 def registrar_llamada(id_estacion, datos, usuario=None):

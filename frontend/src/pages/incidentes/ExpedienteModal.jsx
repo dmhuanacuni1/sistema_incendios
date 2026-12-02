@@ -59,7 +59,7 @@ export function ExpedienteModal({ expediente, estaciones = [], onClose }) {
           <h3>1. Resumen General</h3>
           <div className="dossier-grid">
             <div>
-              <strong>Ubicación:</strong> {incidente.ubicacion}
+              <strong>Ubicación:</strong> {incidente.ubicacion_legible || incidente.ubicacion}
             </div>
             <div>
               <strong>Estado:</strong> <StatusBadge value={incidente.estado} />
@@ -165,7 +165,8 @@ export function ExpedienteModal({ expediente, estaciones = [], onClose }) {
                   /^(https?:\/\/|data:image\/)/i.test(inf.evidencia.trim());
                 return (
                   <li key={inf.id_informe}>
-                    <strong>{inf.nombre_bombero}</strong> (
+                    <strong>{inf.nombre_bombero}</strong>
+                    {inf.es_final && ' [Informe Final]'} (
                     {new Date(inf.fecha_hora).toLocaleString()}): {inf.acciones}
                     {inf.observaciones && ` · Obs: ${inf.observaciones}`}
                     {inf.evidencia && !esImg && ` · Evidencia: ${inf.evidencia}`}

@@ -16,6 +16,7 @@ export function VigiaProvider({ children }) {
   const [cargandoEstaciones, setCargandoEstaciones] = useState(true);
   const [errorEstaciones, setErrorEstaciones] = useState("");
   const [idEstacionSeleccionada, setIdEstacionSeleccionada] = useState(null);
+  const [idIncidenteAsignacion, setIdIncidenteAsignacion] = useState(null);
 
   const { usuario } = useAuth();
   const sesion = usuario?.nombre_usuario || "";
@@ -140,10 +141,21 @@ export function VigiaProvider({ children }) {
     return { ok: true, mensaje: "Estación asignada al incidente." };
   }
 
+  function abrirEstacion(idEstacion, idIncidente = null) {
+    setIdEstacionSeleccionada(idEstacion);
+    setIdIncidenteAsignacion(idIncidente);
+  }
+
+  function cerrarEstacion() {
+    setIdEstacionSeleccionada(null);
+    setIdIncidenteAsignacion(null);
+  }
+
   useEffect(() => {
     function alPulsar(evento) {
       if (evento.key !== "Escape") return;
       setIdEstacionSeleccionada(null);
+      setIdIncidenteAsignacion(null);
       setSidebarAbierto(false);
     }
     window.addEventListener("keydown", alPulsar);
@@ -164,8 +176,9 @@ export function VigiaProvider({ children }) {
       cargandoEstaciones,
       errorEstaciones,
       estacionSeleccionada,
-      abrirEstacion: setIdEstacionSeleccionada,
-      cerrarEstacion: () => setIdEstacionSeleccionada(null),
+      idIncidenteAsignacion,
+      abrirEstacion,
+      cerrarEstacion,
       cargarEstaciones,
       editarEstacion,
       cambiarEstadoEstacion,
@@ -184,6 +197,7 @@ export function VigiaProvider({ children }) {
       cargandoEstaciones,
       errorEstaciones,
       estacionSeleccionada,
+      idIncidenteAsignacion,
       cargarEstaciones,
       busqueda,
       sidebarAbierto,

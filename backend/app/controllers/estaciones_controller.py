@@ -2,7 +2,7 @@
 
 from flask import Response, g, jsonify, request
 
-from app.services import estaciones_service
+from app.services import estaciones_service, inventario_service
 from app.services.estaciones_service import ErrorModulo
 from app.views.recursos_view import estacion_a_dict
 
@@ -68,6 +68,9 @@ def ctrlActualizarEstacion(id_estacion):
     reasignacion = getattr(estacion, "_reasignacion_automatica", None)
     if reasignacion:
         respuesta["reasignacion_automatica"] = reasignacion
+    activos = getattr(estacion, "_reasignacion_activos", None)
+    if activos:
+        respuesta["reasignacion_activos"] = activos
     return jsonify(respuesta)
 
 
@@ -82,6 +85,34 @@ def ctrlMoverSector(id_estacion):
             "estacion": estacion_a_dict(estacion),
         }
     )
+
+
+def ctrlAsignarBrigadas(id_estacion):
+    """Asocia brigadas activas y libres a la estación (solo administrador)."""
+    try:
+        return jsonify(estaciones_service.asignar_brigadas(id_estacion, _datos()))
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlStockEstacion(id_estacion):
+    """Existencias agrupadas por tipo (sin exponer el listado de códigos)."""
+    try:
+        return jsonify(inventario_service.stock_por_estacion(id_estacion))
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlAjustarStockEstacion(id_estacion):
+    """Suma o resta existencias de un tipo con código automático y auditoría."""
+    try:
+        return jsonify(
+            inventario_service.ajustar_stock(
+                id_estacion, _datos(), getattr(g, "usuario", None)
+            )
+        )
+    except ErrorModulo as exc:
+        return _error(exc)
 
 
 def ctrlCUConsultar():
@@ -116,10 +147,15 @@ def ctrlIncidentesAtendidos(id_estacion):
 
 def ctrlRegistrarAtencion(id_estacion):
     try:
-        datos = estaciones_service.registrar_atencion(id_estacion, _datos())
+        resultado = estaciones_service.registrar_atencion(
+            id_estacion, _datos(), getattr(g, "usuario", None)
+        )
     except ErrorModulo as exc:
         return _error(exc)
-    return jsonify({"mensaje": "Atención registrada", "incidentes": datos}), 201
+    return jsonify({
+        "mensaje": "Estación asignada al incidente",
+        **resultado,
+    }), 201
 
 
 def ctrlRegistrarLlamada(id_estacion):

@@ -4,7 +4,7 @@ import ModalMarco from "./ModalMarco";
 import Icono from "../layout/IconosVigia";
 import Campo from "../common/Campo";
 import MapaUbicacion from "../common/MapaUbicacion";
-import { estadoRecurso, estadoUnidad, iconoRecurso } from "../recursos/estadosRecursos";
+import { estadoUnidad, iconoRecurso } from "../recursos/estadosRecursos";
 import ImagenEstacion from "../recursos/ImagenEstacion";
 import { FOTO_ESTACION_PREDETERMINADA } from "../recursos/fotoEstacion";
 import {
@@ -16,9 +16,9 @@ import { useVigia } from "../../context/VigiaContext";
 import { useAuth } from "../../hooks/useAuth";
 import * as estacionesService from "../../services/estacionesService";
 import * as usuariosService from "../../services/usuariosService";
+import * as brigadasService from "../../services/brigadasService";
 import { incidentesService } from "../../services/incidentesService";
-import { listarZonas } from "../../services/zonasService";
-import { etiquetaZona, zonaPorCoordenadas } from "../../utils/zonasGeo";
+import { ubicacionDePunto } from "../../services/climaService";
 
 function idDe(registro) {
   return registro.id_unidad ?? registro.id_recurso ?? registro.id;
@@ -42,11 +42,9 @@ const FORM_VACIO = {
   telefono2: "",
   telefono3: "",
   responsable: "",
-  sector: "",
   latitud: "",
   longitud: "",
   id_operador: "",
-  id_bombero: "",
   foto_url: "",
 };
 const BAJA_VACIA = {
@@ -68,6 +66,7 @@ export default function ModalEstacion() {
   const esAdmin = usuario?.rol === "ADMINISTRADOR";
   const {
     estacionSeleccionada,
+    idIncidenteAsignacion,
     cerrarEstacion,
     editarEstacion,
     cambiarEstadoEstacion,
@@ -78,7 +77,7 @@ export default function ModalEstacion() {
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState(FORM_VACIO);
   const [baja, setBaja] = useState(BAJA_VACIA);
-  const [sectorNuevo, setSectorNuevo] = useState("");
+  const [pidiendoBaja, setPidiendoBaja] = useState(false);
   const [quitarFoto, setQuitarFoto] = useState(false);
   const [nombreFoto, setNombreFoto] = useState("");
   const [errorFoto, setErrorFoto] = useState("");
@@ -90,8 +89,10 @@ export default function ModalEstacion() {
   const [cercanas, setCercanas] = useState([]);
   const [justificativoReasignacion, setJustificativoReasignacion] = useState("");
   const [usuarios, setUsuarios] = useState([]);
-  const [zonas, setZonas] = useState([]);
-  const [zonaDetectada, setZonaDetectada] = useState("");
+  const [brigadas, setBrigadas] = useState([]);
+  const [idsBrigadas, setIdsBrigadas] = useState([]);
+  const [stockItems, setStockItems] = useState([]);
+  const [direccionDetectada, setDireccionDetectada] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const inputFoto = useRef(null);
@@ -106,11 +107,9 @@ export default function ModalEstacion() {
       telefono2: estacionSeleccionada.telefono2 || "",
       telefono3: estacionSeleccionada.telefono3 || "",
       responsable: estacionSeleccionada.responsable || "",
-      sector: estacionSeleccionada.sector || "",
       latitud: estacionSeleccionada.latitud ?? "",
       longitud: estacionSeleccionada.longitud ?? "",
       id_operador: estacionSeleccionada.id_operador || "",
-      id_bombero: estacionSeleccionada.id_bombero || "",
       foto_url: "",
     });
     setBaja({
@@ -119,9 +118,16 @@ export default function ModalEstacion() {
       tipo_baja: estacionSeleccionada.tipo_baja || "TEMPORAL",
       fecha_reactivacion: estacionSeleccionada.fecha_reactivacion?.slice(0, 10) || "",
     });
+    setPidiendoBaja(false);
+    setIdsBrigadas([]);
+    setStockItems([]);
     setEditando(false);
     setAviso(null);
-    setZonaDetectada("");
+    setDireccionDetectada(null);
+    setFormAtencion({
+      ...ATENCION_VACIA,
+      id_incidente: idIncidenteAsignacion ? String(idIncidenteAsignacion) : "",
+    });
 
     Promise.all([
       estacionesService.listarLlamadas(idEstacion).catch(() => []),
@@ -129,35 +135,69 @@ export default function ModalEstacion() {
       incidentesService.listar({}).then((r) => r.data || []).catch(() => []),
       estacionesService.cercanas(idEstacion).catch(() => []),
       usuariosService.listar().catch(() => []),
-      listarZonas().then((respuesta) => respuesta.data || []).catch(() => []),
-    ]).then(([listaLlamadas, listaAtendidos, listaIncidentes, listaCercanas, listaUsuarios, listaZonas]) => {
+      brigadasService.disponibles().catch(() => []),
+      estacionesService.stock(idEstacion).catch(() => []),
+    ]).then(([listaLlamadas, listaAtendidos, listaIncidentes, listaCercanas, listaUsuarios, listaBrigadas, listaStock]) => {
       if (!activo) return;
       setLlamadas(Array.isArray(listaLlamadas) ? listaLlamadas : []);
       setAtendidos(Array.isArray(listaAtendidos) ? listaAtendidos : []);
       setIncidentes(Array.isArray(listaIncidentes) ? listaIncidentes : []);
       setCercanas(Array.isArray(listaCercanas) ? listaCercanas : []);
       setUsuarios(Array.isArray(listaUsuarios) ? listaUsuarios : []);
-      setZonas(Array.isArray(listaZonas) ? listaZonas : []);
+      setStockItems(Array.isArray(listaStock) ? listaStock : []);
+      const brigadasLista = Array.isArray(listaBrigadas) ? listaBrigadas : [];
+      setBrigadas(brigadasLista);
+      setIdsBrigadas(
+        brigadasLista
+          .filter((brigada) => Number(brigada.id_estacion) === Number(idEstacion))
+          .map((brigada) => brigada.id_brigada)
+      );
     });
     return () => {
       activo = false;
     };
     // Se recarga solo al abrir otra estación; las actualizaciones se hacen con `refrescar`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idEstacion]);
+  }, [idEstacion, idIncidenteAsignacion]);
 
   if (!estacionSeleccionada) return null;
 
   const estacion = estacionSeleccionada;
   const deBaja = estacion.estado === "DE_BAJA";
-  const tieneDotacion =
-    estacion.unidades.length > 0 ||
-    estacion.recursos.some((recurso) => Number(recurso.cantidad) > 0);
+  const operadorAsignado = Boolean(estacion.operador || estacion.id_operador);
+  const brigadasDisponibles = Number(estacion.brigadas_disponibles ?? 0);
+  const unidadesDisponibles = Number(
+    estacion.unidades_disponibles ??
+      (estacion.unidades || []).filter(
+        (unidad) => unidad.estado === "DISPONIBLE" && !unidad.dada_de_baja
+      ).length
+  );
+  const recursosDisponibles = Number(
+    estacion.recursos_disponibles ??
+      (estacion.recursos || []).filter(
+        (recurso) =>
+          recurso.estado === "DISPONIBLE" &&
+          !recurso.dada_de_baja &&
+          Number(recurso.cantidad) > 0
+      ).length
+  );
+
+  const faltanParaAsignar = [];
+  if (deBaja) faltanParaAsignar.push("la estación está dada de baja");
+  if (!operadorAsignado) faltanParaAsignar.push("un operador asignado");
+  if (brigadasDisponibles < 1) faltanParaAsignar.push("una brigada activa disponible");
+  if (unidadesDisponibles < 1) faltanParaAsignar.push("una unidad disponible");
+  if (recursosDisponibles < 1) faltanParaAsignar.push("un recurso con existencia disponible");
+  const puedeAsignarIncidente = faltanParaAsignar.length === 0;
+  const incidentesAsignados = estacion.incidentes_asignados || [];
   const telefonos = [
     estacion.telefono,
     estacion.telefono2,
     estacion.telefono3,
   ].filter(Boolean);
+  const brigadasDeLaEstacion = brigadas.filter(
+    (brigada) => Number(brigada.id_estacion) === Number(idEstacion)
+  );
   const inhabilitadas = [
     ...estacion.unidades
       .filter((item) => item.dada_de_baja || ["FUERA_DE_SERVICIO", "MANTENIMIENTO"].includes(item.estado))
@@ -168,22 +208,29 @@ export default function ModalEstacion() {
   ];
 
   function cambiarCampo(evento) {
-    if (["sector", "latitud", "longitud"].includes(evento.target.name)) {
-      setZonaDetectada("");
+    if (["latitud", "longitud", "direccion"].includes(evento.target.name)) {
+      setDireccionDetectada(null);
     }
     setForm((actual) => ({ ...actual, [evento.target.name]: evento.target.value }));
   }
 
-  function seleccionarCoordenadas(latitud, longitud) {
-    const resultado = zonaPorCoordenadas(latitud, longitud, zonas);
-    const nombreZona = etiquetaZona(resultado);
-    setZonaDetectada(nombreZona);
+  async function seleccionarCoordenadas(latitud, longitud) {
     setForm((actual) => ({
       ...actual,
       latitud: String(latitud),
       longitud: String(longitud),
-      sector: nombreZona || actual.sector,
     }));
+    setDireccionDetectada(null);
+    try {
+      const info = await ubicacionDePunto(latitud, longitud);
+      setDireccionDetectada(info);
+      setForm((actual) => ({ ...actual, direccion: info.ubicacion }));
+    } catch (err) {
+      avisar(
+        "error",
+        "No se pudo obtener la dirección del punto. Puedes escribir calle/avenida, zona, ciudad y departamento manualmente."
+      );
+    }
   }
 
   function avisar(tipo, texto) {
@@ -192,6 +239,9 @@ export default function ModalEstacion() {
 
   async function refrescar(mensaje) {
     await cargarEstaciones();
+    if (idEstacion) {
+      setStockItems(await estacionesService.stock(idEstacion).catch(() => []));
+    }
     avisar("ok", mensaje);
   }
 
@@ -247,11 +297,9 @@ export default function ModalEstacion() {
         telefono2: form.telefono2,
         telefono3: form.telefono3,
         responsable: form.responsable,
-        sector: form.sector,
         latitud: form.latitud,
         longitud: form.longitud,
         id_operador: form.id_operador,
-        id_bombero: form.id_bombero,
       };
       if (quitarFoto || form.foto_url) datos.foto_url = quitarFoto ? "" : form.foto_url;
       const resultado = await editarEstacion(estacion.id_estacion, datos);
@@ -269,24 +317,48 @@ export default function ModalEstacion() {
     }
   }
 
-  async function alternarBaja() {
-    if (!deBaja) {
-      if (!baja.justificativo_baja.trim()) {
-        avisar("error", "Escribe el justificativo antes de dar de baja la estación.");
-        return;
-      }
-      if (baja.tipo_baja === "TEMPORAL" && !baja.fecha_reactivacion) {
+  function abrirBaja() {
+    setBaja({ ...BAJA_VACIA });
+    setAviso(null);
+    setPidiendoBaja(true);
+  }
+
+  function cancelarBaja() {
+    setBaja({ ...BAJA_VACIA });
+    setPidiendoBaja(false);
+    setAviso(null);
+  }
+
+  function bajaValida() {
+    if (!baja.justificativo_baja.trim()) {
+      avisar("error", "Escribe el justificativo antes de dar de baja la estación.");
+      return false;
+    }
+    if (!["TEMPORAL", "PERMANENTE"].includes(baja.tipo_baja)) {
+      avisar("error", "Selecciona el tipo de baja.");
+      return false;
+    }
+    if (baja.tipo_baja === "TEMPORAL") {
+      if (!baja.fecha_reactivacion) {
         avisar("error", "Indica la fecha estimada de reactivación para una baja temporal.");
-        return;
+        return false;
       }
-      if (
-        !window.confirm(
-          `¿Dar de baja "${estacion.nombre}"? La estación no se eliminará: seguirá en el sistema y podrás reactivarla.`
-        )
-      ) {
-        return;
+      if (baja.fecha_reactivacion < hoy()) {
+        avisar("error", "La fecha de reactivación debe ser hoy o una fecha futura.");
+        return false;
       }
     }
+    return true;
+  }
+
+  async function alternarBaja() {
+    // El botón "Dar de baja" solo abre el paso donde se piden los datos.
+    if (!deBaja && !pidiendoBaja) {
+      abrirBaja();
+      return;
+    }
+    if (!deBaja && !bajaValida()) return;
+
     setAviso(null);
     setGuardando(true);
     try {
@@ -299,26 +371,34 @@ export default function ModalEstacion() {
         avisar("error", resultado.error);
         return;
       }
+      setPidiendoBaja(false);
       await refrescar(`${resultado.mensaje} La lista se actualizó automáticamente.`);
     } finally {
       setGuardando(false);
     }
   }
 
-  async function moverSector(evento) {
+  function alternarBrigada(idBrigada) {
+    setIdsBrigadas((actual) =>
+      actual.includes(idBrigada)
+        ? actual.filter((id) => id !== idBrigada)
+        : [...actual, idBrigada]
+    );
+  }
+
+  async function guardarBrigadas(evento) {
     evento.preventDefault();
-    if (!sectorNuevo.trim() || !baja.justificativo_baja.trim()) {
-      avisar("error", "Indica el sector de destino y un justificativo para el traslado.");
+    if (idsBrigadas.length === 0) {
+      avisar("error", "Selecciona al menos una brigada disponible.");
       return;
     }
     setGuardando(true);
     try {
-      await estacionesService.moverSector(estacion.id_estacion, {
-        sector_nuevo: sectorNuevo,
-        justificativo_baja: baja.justificativo_baja,
-      });
-      setSectorNuevo("");
-      await refrescar("Estación movida de sector y justificada.");
+      const respuesta = await estacionesService.asignarBrigadas(
+        estacion.id_estacion,
+        idsBrigadas
+      );
+      await refrescar(`${respuesta.mensaje} La ficha se actualizó automáticamente.`);
     } catch (err) {
       avisar("error", err.message);
     } finally {
@@ -339,13 +419,18 @@ export default function ModalEstacion() {
     }
   }
 
-  async function ajustarRecurso(recurso, delta) {
+  async function ajustarStock(item, delta) {
+    if (!esAdmin || deBaja || item.id_catalogo == null) return;
     setGuardando(true);
     try {
-      await estacionesService.editarUnidadRecurso("recurso", idDe(recurso), {
-        cantidad: Math.max(1, Number(recurso.cantidad || 0) + delta),
-      });
-      await refrescar("Inventario actualizado.");
+      const respuesta = await estacionesService.ajustarStock(
+        estacion.id_estacion,
+        item.id_catalogo,
+        delta,
+        `${delta > 0 ? "Suma" : "Retiro"} de ${item.nombre} desde la ficha de la estación`
+      );
+      if (Array.isArray(respuesta?.stock)) setStockItems(respuesta.stock);
+      await refrescar(respuesta?.mensaje || "Inventario actualizado.");
     } catch (err) {
       avisar("error", err.message);
     } finally {
@@ -361,10 +446,20 @@ export default function ModalEstacion() {
     }
     setGuardando(true);
     try {
-      await estacionesService.registrarAtencion(estacion.id_estacion, formAtencion);
+      const respuesta = await estacionesService.registrarAtencion(
+        estacion.id_estacion,
+        { id_incidente: formAtencion.id_incidente, rol: formAtencion.rol, observaciones: formAtencion.observaciones }
+      );
       setAtendidos(await estacionesService.incidentesAtendidos(estacion.id_estacion));
+      await cargarEstaciones();
       setFormAtencion(ATENCION_VACIA);
-      avisar("ok", "Atención registrada en el historial de la estación.");
+      const disp = respuesta?.disponibilidad;
+      avisar(
+        "ok",
+        disp
+          ? `Estación asignada. Disponibilidad verificada: ${disp.brigadas_disponibles} brigada(s), ${disp.unidades_disponibles} unidad(es) y ${disp.recursos_disponibles} recurso(s).`
+          : "Estación asignada al incidente."
+      );
     } catch (err) {
       avisar("error", err.message);
     } finally {
@@ -383,7 +478,7 @@ export default function ModalEstacion() {
       await estacionesService.registrarLlamada(estacion.id_estacion, formLlamada);
       setLlamadas(await estacionesService.listarLlamadas(estacion.id_estacion));
       setFormLlamada(LLAMADA_VACIA);
-      avisar("ok", "Llamada registrada con responsable, operador y bombero.");
+      avisar("ok", "Llamada registrada correctamente.");
     } catch (err) {
       avisar("error", err.message);
     } finally {
@@ -450,14 +545,12 @@ export default function ModalEstacion() {
                 <p className="me-resumen-estado">
                   Teléfonos: {telefonos.join(" / ") || "sin registrar"}
                   {estacion.responsable ? ` · Responsable: ${estacion.responsable}` : ""}
-                  {estacion.sector ? ` · Sector: ${estacion.sector}` : ""}
                   {estacion.latitud != null && estacion.longitud != null
                     ? ` · Coordenadas: ${estacion.latitud}, ${estacion.longitud}`
                     : ""}
                 </p>
                 <p className="me-resumen-estado">
-                  Operador: {estacion.operador || "sin asignar"} · Bombero:{" "}
-                  {estacion.bombero || "sin asignar"}
+                  Operador: {estacion.operador || "sin asignar"}
                   {deBaja && estacion.justificativo_baja
                     ? ` · Baja ${estacion.tipo_baja}: ${estacion.justificativo_baja}`
                     : ""}
@@ -466,45 +559,12 @@ export default function ModalEstacion() {
                     : ""}
                 </p>
 
-                {deBaja && (
+                {!deBaja && pidiendoBaja && (
                   <div className="me-form-baja">
-                    <label className="vg-campo me-motivo">
-                      <span>Justificativo de baja</span>
-                      <input
-                        type="text"
-                        value={baja.justificativo_baja}
-                        maxLength={500}
-                        placeholder="Ej. Cierre temporal por mantenimiento"
-                        onChange={(evento) =>
-                          setBaja((actual) => ({ ...actual, justificativo_baja: evento.target.value }))
-                        }
-                      />
-                    </label>
-                    <form className="me-edicion-campos" onSubmit={moverSector}>
-                      <label className="vg-campo">
-                        <span>Mover de sector (estación dada de baja)</span>
-                        <input
-                          type="text"
-                          value={sectorNuevo}
-                          maxLength={100}
-                          placeholder="Sector de destino"
-                          onChange={(evento) => setSectorNuevo(evento.target.value)}
-                        />
-                      </label>
-                      <button type="submit" className="vg-boton-secundario" disabled={guardando}>
-                        Registrar traslado
-                      </button>
-                    </form>
-                    {estacion.sector_anterior && (
-                      <p className="me-resumen-estado">
-                        Sector anterior: {estacion.sector_anterior}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {!deBaja && (
-                  <div className="me-form-baja">
+                    <p className="me-resumen-estado">
+                      Completa los datos para dar de baja "{estacion.nombre}". La estación no se
+                      eliminará: podrás reactivarla cuando lo necesites.
+                    </p>
                     <label className="vg-campo me-motivo">
                       <span>Justificativo de baja (obligatorio)</span>
                       <input
@@ -532,7 +592,7 @@ export default function ModalEstacion() {
                       </label>
                       {baja.tipo_baja === "TEMPORAL" && (
                         <label className="vg-campo">
-                          <span>Fecha estimada de reactivación</span>
+                          <span>Fecha estimada de reactivación (obligatoria)</span>
                           <input
                             type="date"
                             min={hoy()}
@@ -543,6 +603,24 @@ export default function ModalEstacion() {
                           />
                         </label>
                       )}
+                    </div>
+                    <div className="me-acciones-admin">
+                      <button
+                        type="button"
+                        className="me-boton-baja"
+                        onClick={alternarBaja}
+                        disabled={guardando}
+                      >
+                        <Icono nombre="check" tamano={16} /> Confirmar baja
+                      </button>
+                      <button
+                        type="button"
+                        className="vg-boton-secundario"
+                        onClick={cancelarBaja}
+                        disabled={guardando}
+                      >
+                        Cancelar
+                      </button>
                     </div>
                   </div>
                 )}
@@ -560,31 +638,32 @@ export default function ModalEstacion() {
                         telefono2: estacion.telefono2 || "",
                         telefono3: estacion.telefono3 || "",
                         responsable: estacion.responsable || "",
-                        sector: estacion.sector || "",
                         latitud: estacion.latitud ?? "",
                         longitud: estacion.longitud ?? "",
                         id_operador: estacion.id_operador || "",
-                        id_bombero: estacion.id_bombero || "",
                         foto_url: "",
                       }));
                       setQuitarFoto(false);
                       setNombreFoto("");
                       setErrorFoto("");
                       setAviso(null);
+                      setDireccionDetectada(null);
                       setEditando(true);
                     }}
                   >
                     <Icono nombre="editar" tamano={16} /> Editar datos y foto
                   </button>
-                  <button
-                    type="button"
-                    className={deBaja ? "vg-boton-secundario" : "me-boton-baja"}
-                    onClick={alternarBaja}
-                    disabled={guardando}
-                  >
-                    <Icono nombre={deBaja ? "check" : "alerta"} tamano={16} />
-                    {deBaja ? "Reactivar estación" : "Dar de baja"}
-                  </button>
+                  {!pidiendoBaja && (
+                    <button
+                      type="button"
+                      className={deBaja ? "vg-boton-secundario" : "me-boton-baja"}
+                      onClick={alternarBaja}
+                      disabled={guardando}
+                    >
+                      <Icono nombre={deBaja ? "check" : "alerta"} tamano={16} />
+                      {deBaja ? "Reactivar estación" : "Dar de baja"}
+                    </button>
+                  )}
                 </div>
               </>
             ) : (
@@ -627,7 +706,6 @@ export default function ModalEstacion() {
                   <Campo id={`me-telefono-${estacion.id_estacion}`} name="telefono" etiqueta="Teléfono 1" value={form.telefono} onChange={cambiarCampo} maxLength={20} required />
                   <Campo id={`me-telefono2-${estacion.id_estacion}`} name="telefono2" etiqueta="Teléfono 2" value={form.telefono2} onChange={cambiarCampo} maxLength={20} />
                   <Campo id={`me-telefono3-${estacion.id_estacion}`} name="telefono3" etiqueta="Teléfono 3" value={form.telefono3} onChange={cambiarCampo} maxLength={20} />
-                  <Campo id={`me-sector-${estacion.id_estacion}`} name="sector" etiqueta="Sector" value={form.sector} onChange={cambiarCampo} maxLength={100} />
                   <Campo id={`me-latitud-${estacion.id_estacion}`} name="latitud" etiqueta="Latitud" value={form.latitud} onChange={cambiarCampo} placeholder="-17.4200" />
                   <Campo id={`me-longitud-${estacion.id_estacion}`} name="longitud" etiqueta="Longitud" value={form.longitud} onChange={cambiarCampo} placeholder="-66.1500" />
                   <label className="vg-campo">
@@ -635,17 +713,6 @@ export default function ModalEstacion() {
                     <select name="id_operador" value={form.id_operador} onChange={cambiarCampo}>
                       <option value="">Sin asignar</option>
                       {perfil("OPERADOR").map((item) => (
-                        <option key={item.persona?.id_persona} value={item.persona?.id_persona}>
-                          {item.persona?.nombres} {item.persona?.apellidos}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="vg-campo">
-                    <span>Bombero a cargo</span>
-                    <select name="id_bombero" value={form.id_bombero} onChange={cambiarCampo}>
-                      <option value="">Sin asignar</option>
-                      {perfil("BOMBERO").map((item) => (
                         <option key={item.persona?.id_persona} value={item.persona?.id_persona}>
                           {item.persona?.nombres} {item.persona?.apellidos}
                         </option>
@@ -660,10 +727,13 @@ export default function ModalEstacion() {
                   onSeleccionar={seleccionarCoordenadas}
                   altura={220}
                 />
-                {zonaDetectada && (
+                {direccionDetectada && (
                   <p className="ok">
-                    Zona detectada automáticamente: <strong>{zonaDetectada}</strong>. El sector
-                    se actualizó.
+                    Dirección detectada en el mapa: <strong>{direccionDetectada.ubicacion}</strong>
+                    {direccionDetectada.calle ? ` · Calle/Avenida: ${direccionDetectada.calle}` : ""}
+                    {direccionDetectada.zona ? ` · Zona: ${direccionDetectada.zona}` : ""}
+                    {direccionDetectada.ciudad ? ` · Ciudad: ${direccionDetectada.ciudad}` : ""}
+                    {direccionDetectada.departamento ? ` · Departamento: ${direccionDetectada.departamento}` : ""}
                   </p>
                 )}
 
@@ -690,6 +760,53 @@ export default function ModalEstacion() {
                 {aviso.texto}
               </p>
             )}
+          </section>
+        )}
+
+        {esAdmin && !deBaja && (
+          <section className="me-seccion me-admin-estacion">
+            <div className="me-seccion-titulo">
+              <h3><Icono nombre="capas" tamano={17} /> Brigadas de la estación</h3>
+              <span>Solo administradores</span>
+            </div>
+            <p className="me-resumen-estado">
+              Brigadas asignadas actualmente:{" "}
+              {brigadasDeLaEstacion.length
+                ? brigadasDeLaEstacion.map((brigada) => brigada.nombre).join(", ")
+                : "ninguna"}
+              . El operador elegirá cuál despachar cuando esta estación esté asignada al incidente.
+            </p>
+            <form className="me-edicion-form" onSubmit={guardarBrigadas}>
+              <fieldset className="me-brigadas-opciones">
+                <legend>Brigadas activas y disponibles</legend>
+                {brigadas.length > 0 ? (
+                  brigadas.map((brigada) => (
+                    <label key={brigada.id_brigada} className="me-brigada-opcion">
+                      <input
+                        type="checkbox"
+                        checked={idsBrigadas.includes(brigada.id_brigada)}
+                        onChange={() => alternarBrigada(brigada.id_brigada)}
+                      />
+                      <span>
+                        {brigada.nombre}
+                        {brigada.estacion ? ` (actualmente en ${brigada.estacion})` : ""}
+                        {brigada.total_miembros != null
+                          ? ` · ${brigada.total_miembros} miembro(s)`
+                          : ""}
+                      </span>
+                    </label>
+                  ))
+                ) : (
+                  <p className="re-vacio-seccion">No hay brigadas activas y disponibles.</p>
+                )}
+              </fieldset>
+              <div className="me-acciones-admin">
+                <button type="submit" className="vg-boton-principal" disabled={guardando}>
+                  <Icono nombre="check" tamano={16} />
+                  {guardando ? "Guardando…" : "Asignar brigadas seleccionadas"}
+                </button>
+              </div>
+            </form>
           </section>
         )}
 
@@ -763,32 +880,48 @@ export default function ModalEstacion() {
 
         <section className="me-seccion">
           <div className="me-seccion-titulo">
-            <h3><Icono nombre="capas" tamano={17} /> Recursos disponibles</h3>
-            <span>Ajusta el inventario</span>
+            <h3><Icono nombre="capas" tamano={17} /> Stock por tipo</h3>
+            <span>Una fila por tipo · códigos internos</span>
           </div>
-          {estacion.recursos.length > 0 ? (
+          <p className="me-ayuda-stock">
+            El total agrupa los códigos/lotes del mismo tipo. Los botones crean o ajustan
+            el registro con código automático y dejan constancia en el inventario.
+          </p>
+          {stockItems.length > 0 ? (
             <ul className="me-listado">
-              {estacion.recursos.map((recurso) => {
-                const estado = estadoRecurso(recurso.estado);
+              {stockItems.map((item) => {
+                const puedeAjustar = esAdmin && !deBaja && item.id_catalogo != null && !guardando;
                 return (
-                  <li className="me-fila" key={idDe(recurso)}>
+                  <li className="me-fila" key={item.id_catalogo ?? `libre-${item.nombre}`}>
                     <span className="me-fila-icono">
-                      <Icono nombre={iconoRecurso(recurso.tipo_recurso)} tamano={20} />
+                      <Icono nombre={iconoRecurso(item.tipo_recurso)} tamano={20} />
                     </span>
                     <span className="me-fila-datos">
-                      <strong>{recurso.nombre}</strong>
+                      <strong>{item.nombre}</strong>
                       <small>
-                        {recurso.dada_de_baja ? "De baja" : estado.etiqueta}
-                        {recurso.tipo_recurso ? ` · ${recurso.tipo_recurso}` : ""}
-                        {recurso.descripcion ? ` · ${recurso.descripcion}` : ""}
+                        {item.tipo_recurso || "recurso"}
+                        {item.unidad_medida ? ` · ${item.unidad_medida}` : ""}
+                        {item.registros > 0
+                          ? ` · ${item.registros} ${item.registros === 1 ? "registro" : "registros"}`
+                          : " · sin existencias"}
                       </small>
                     </span>
                     <div className="me-contador">
-                      <button type="button" onClick={() => ajustarRecurso(recurso, -1)} aria-label={`Reducir ${recurso.nombre}`}>
+                      <button
+                        type="button"
+                        disabled={!puedeAjustar || Number(item.cantidad || 0) === 0}
+                        onClick={() => ajustarStock(item, -1)}
+                        aria-label={`Reducir ${item.nombre}`}
+                      >
                         <Icono nombre="menos" tamano={15} />
                       </button>
-                      <strong>{recurso.cantidad}</strong>
-                      <button type="button" onClick={() => ajustarRecurso(recurso, 1)} aria-label={`Aumentar ${recurso.nombre}`}>
+                      <strong>{item.cantidad ?? 0}</strong>
+                      <button
+                        type="button"
+                        disabled={!puedeAjustar}
+                        onClick={() => ajustarStock(item, 1)}
+                        aria-label={`Aumentar ${item.nombre}`}
+                      >
                         <Icono nombre="mas" tamano={15} />
                       </button>
                     </div>
@@ -797,7 +930,10 @@ export default function ModalEstacion() {
               })}
             </ul>
           ) : (
-            <p className="re-vacio-seccion">Esta estación no tiene recursos registrados.</p>
+            <p className="re-vacio-seccion">No hay tipos de recursos registrados en el catálogo.</p>
+          )}
+          {!esAdmin && (
+            <p className="me-ayuda-stock">Solo el administrador puede ajustar el stock.</p>
           )}
         </section>
 
@@ -941,53 +1077,85 @@ export default function ModalEstacion() {
             <h3><Icono nombre="incidente" tamano={17} /> Incidentes atendidos</h3>
             <span>{atendidos.length} atenciones registradas</span>
           </div>
-          <form className="me-edicion-campos" onSubmit={registrarAtencion}>
-            <label className="vg-campo">
-              <span>Incidente</span>
-              <select
-                value={formAtencion.id_incidente}
-                onChange={(evento) => setFormAtencion((actual) => ({ ...actual, id_incidente: evento.target.value }))}
+          {esAdmin && !deBaja && (
+            <form className="me-edicion-campos" onSubmit={registrarAtencion}>
+              <label className="vg-campo">
+                <span>Incidente</span>
+                <select
+                  value={formAtencion.id_incidente}
+                  onChange={(evento) => setFormAtencion((actual) => ({ ...actual, id_incidente: evento.target.value }))}
+                >
+                  <option value="">Selecciona un incidente…</option>
+                  {incidentes.map((item) => (
+                    <option key={item.id_incidente} value={item.id_incidente}>
+                      #{item.id_incidente} · {item.ubicacion || "sin ubicación"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vg-campo">
+                <span>Rol de la estación</span>
+                <input
+                  type="text"
+                  maxLength={50}
+                  value={formAtencion.rol}
+                  onChange={(evento) => setFormAtencion((actual) => ({ ...actual, rol: evento.target.value }))}
+                  placeholder="Ej. Primera respuesta"
+                />
+              </label>
+              <label className="vg-campo">
+                <span>Observaciones</span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={formAtencion.observaciones}
+                  onChange={(evento) => setFormAtencion((actual) => ({ ...actual, observaciones: evento.target.value }))}
+                />
+              </label>
+              <button
+                type="submit"
+                className="vg-boton-principal"
+                disabled={guardando || !puedeAsignarIncidente}
+                title={
+                  puedeAsignarIncidente
+                    ? undefined
+                    : `Falta: ${faltanParaAsignar.join("; ")}`
+                }
               >
-                <option value="">Selecciona un incidente…</option>
-                {incidentes.map((item) => (
-                  <option key={item.id_incidente} value={item.id_incidente}>
-                    #{item.id_incidente} · {item.ubicacion || "sin ubicación"}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="vg-campo">
-              <span>Rol de la estación</span>
-              <input
-                type="text"
-                maxLength={50}
-                value={formAtencion.rol}
-                onChange={(evento) => setFormAtencion((actual) => ({ ...actual, rol: evento.target.value }))}
-                placeholder="Ej. Primera respuesta"
-              />
-            </label>
-            <label className="vg-campo">
-              <span>Observaciones</span>
-              <input
-                type="text"
-                maxLength={500}
-                value={formAtencion.observaciones}
-                onChange={(evento) => setFormAtencion((actual) => ({ ...actual, observaciones: evento.target.value }))}
-              />
-            </label>
-            <button
-              type="submit"
-              className="vg-boton-principal"
-              disabled={guardando || !tieneDotacion}
-              title={tieneDotacion ? undefined : "Registra una unidad o un recurso antes de asignar"}
-            >
-              <Icono nombre="check" tamano={16} /> Registrar atención
-            </button>
-          </form>
-          {!tieneDotacion && (
+                <Icono nombre="check" tamano={16} /> Asignar estación al incidente
+              </button>
+            </form>
+          )}
+
+          {esAdmin && !deBaja && (
+            <p className="me-aviso-asignacion" title={faltanParaAsignar.join("; ")}>
+              <Icono nombre={puedeAsignarIncidente ? "check" : "alerta"} tamano={15} />
+              {puedeAsignarIncidente
+                ? `Dotación verificada: ${brigadasDisponibles} brigada(s), ${unidadesDisponibles} unidad(es) y ${recursosDisponibles} recurso(s) disponibles.`
+                : `No se puede asignar: faltan ${faltanParaAsignar.join("; ")}.`}
+            </p>
+          )}
+
+          {!esAdmin && (
             <p className="me-aviso-asignacion">
               <Icono nombre="alerta" tamano={15} />
-              Registra al menos una unidad o un recurso con existencia antes de registrar atención.
+              La asignación de estaciones a incidentes la realiza el administrador.
+              El operador despacha brigadas solo si su estación ya está asignada al incidente.
+            </p>
+          )}
+
+          {esAdmin && deBaja && (
+            <p className="me-aviso-asignacion">
+              <Icono nombre="alerta" tamano={15} />
+              Esta estación está dada de baja; reactívala antes de asignarle incidentes.
+            </p>
+          )}
+
+          {incidentesAsignados.length > 0 && (
+            <p className="me-aviso-asignacion">
+              <Icono nombre="incidente" tamano={15} />
+              Incidentes asignados a esta estación:{" "}
+              {incidentesAsignados.map((id) => `#${id}`).join(", ")}.
             </p>
           )}
           {atendidos.length > 0 ? (

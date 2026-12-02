@@ -23,6 +23,7 @@ import HistorialAlertasPage from "../pages/alertas/HistorialAlertasPage";
 import MisAlertasPage from "../pages/alertas/MisAlertasPage";
 import EstadisticasPage from "../pages/estadisticas/EstadisticasPage";
 import ReportesBajasPage from "../pages/reportes/ReportesBajasPage";
+import ReporteAtencionEstacionesPage from "../pages/reportes/ReporteAtencionEstacionesPage";
 
 function PantallaCarga() {
   return <p className="cuenta estado-pantalla">Comprobando sesión…</p>;
@@ -55,7 +56,7 @@ function RutaPublica({ children }) {
 export default function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Inicio />} />
+      <Route path="/" element={<Navigate to="/incidentes" replace />} />
       <Route element={<RutaPublica><MarcoAcceso /></RutaPublica>}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/registro" element={<RegistroPage />} />
@@ -81,6 +82,14 @@ export default function AppRoutes() {
         path="/reportes/bajas"
         element={<RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}><ReportesBajasPage /></RutaPrivada>}
       />
+      <Route
+        path="/reportes/atencion-estaciones"
+        element={
+          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}>
+            <ReporteAtencionEstacionesPage />
+          </RutaPrivada>
+        }
+      />
 
       {/* Iteración 3: Gestión de Brigadas. */}
       <Route path="/brigadas" element={<RutaPrivada roles={ROLES_OPERATIVOS}><BrigadasPage /></RutaPrivada>} />
@@ -96,7 +105,7 @@ export default function AppRoutes() {
       <Route 
         path="/alertas" 
         element={
-          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR"]}>
+          <RutaPrivada roles={["ADMINISTRADOR", "OPERADOR", "BOMBERO"]}>
             <HistorialAlertasPage />
           </RutaPrivada>
         } 

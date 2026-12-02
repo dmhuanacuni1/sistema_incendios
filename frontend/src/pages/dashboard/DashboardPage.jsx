@@ -391,6 +391,12 @@ export default function DashboardPage() {
       const activos = incidentes.filter((i) => i.estado !== "CERRADO").length;
       const esteMes = incidentes.filter((i) => enEsteMes(i.fecha_inicio)).length;
       const pendientes = resumen.avisos_por_estado?.PENDIENTE ?? 0;
+      // La consulta de estaciones incluye una entrada virtual "Sin asignar"
+      // con los activos creados todavía sin estación.
+      const cola = estacionesMapa.find((item) => item.sin_asignar);
+      const sinAsignar = cola
+        ? (cola.unidades?.length || 0) + (cola.recursos?.length || 0)
+        : 0;
       const lista = [
         { icono: "llama", valor: esteMes, etiqueta: "Incendios en el mes", tono: "fuego" },
         { icono: "incidente", valor: activos, etiqueta: "Incidentes activos", tono: activos ? "critico" : "normal" },
@@ -406,6 +412,12 @@ export default function DashboardPage() {
           valor: resumen.zonas_criticas ?? 0,
           etiqueta: "Zonas críticas",
           tono: "normal",
+        },
+        {
+          icono: "capas",
+          valor: sinAsignar,
+          etiqueta: "Sin asignar",
+          tono: sinAsignar ? "brasa" : "normal",
         },
       ];
       if (esAdmin) {
@@ -446,7 +458,7 @@ export default function DashboardPage() {
         tono: "critico",
       },
     ];
-  }, [esAdmin, esOperador, esBombero, datos, idPersona]);
+  }, [esAdmin, esOperador, esBombero, datos, idPersona, estacionesMapa]);
 
   function abrirIncidente(vista = "detalle") {
     setVistaIncidente(vista);

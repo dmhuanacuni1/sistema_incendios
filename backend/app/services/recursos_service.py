@@ -15,6 +15,7 @@ from app.config.database import db
 from app.models.estacion import Estacion, Recurso, Unidad
 from app.utils import esquema_compat
 from app.models.gestion_recursos import RegistroBaja
+from app.services import inventario_service
 from app.services.estaciones_service import (
     ESTADOS_CON_MOTIVO,
     ESTADOS_RECURSO,
@@ -150,7 +151,6 @@ def crear_unidad_recurso(data, administrador):
         raise ErrorModulo("Categoría: elige Unidad o Recurso", "categoria")
 
     estacion = _estacion_activa_desde(data, obligatoria=False)
-    id_estacion = estacion.id_estacion if estacion is not None else None
     id_administrador = administrador.persona.id_persona
     extras = {
         "descripcion": _texto_opcional(data, "descripcion", "Descripción", 500),
@@ -158,7 +158,7 @@ def crear_unidad_recurso(data, administrador):
     }
 
     if categoria == "UNIDAD":
-        codigo = texto(data, "codigo", "Código", 50)
+        codigo = texto(data, "codigo", "Código", 50).upper()
         if Unidad.query.filter_by(codigo=codigo).first() is not None:
             raise ErrorModulo("Código: ya existe una unidad con ese código", "codigo")
         tipo = texto(data, "tipo", "Tipo", 50)
@@ -169,45 +169,50 @@ def crear_unidad_recurso(data, administrador):
             capacidad=_capacidad_como_texto(capacidad),
             estado="DISPONIBLE",
             motivo_estado=None,
-            id_estacion=id_estacion,
+            id_estacion=None,
             id_administrador=id_administrador,
         )
-        vista = unidad_a_dict
     else:
-        nombre = texto(data, "nombre", "Nombre", 100)
-        if (
-            Recurso.query.filter(db.func.lower(Recurso.nombre) == nombre.lower()).first()
-            is not None
-        ):
-            raise ErrorModulo("Nombre: ya existe un recurso con ese nombre", "nombre")
-        tipo_recurso = texto(data, "tipo_recurso", "Tipo de recurso", 30).lower()
-        if tipo_recurso not in TIPOS_RECURSO:
-            raise ErrorModulo(
-                "Tipo de recurso: elige equipo, herramienta o insumo", "tipo_recurso"
-            )
         cantidad = _positivo(data.get("cantidad"), "cantidad", "Cantidad", entero=True)
         registro = Recurso(
-            nombre=nombre,
-            tipo_recurso=tipo_recurso,
+            nombre="",
+            tipo_recurso="equipo",
             cantidad=cantidad,
             estado="DISPONIBLE",
             motivo_estado=None,
-            id_estacion=id_estacion,
+            id_estacion=None,
             id_administrador=id_administrador,
         )
-        vista = recurso_a_dict
+        db.session.add(registro)
+        db.session.flush()
+        inventario_service.aplicar_identidad_recurso(registro, data, creando=True)
+        if registro.tipo_recurso != "insumo" and cantidad != 1:
+            raise ErrorModulo(
+                "Cantidad: los equipos y herramientas se registran de uno en uno; "
+                "usa insumo para registrar un lote",
+                "cantidad",
+            )
 
     db.session.add(registro)
     db.session.flush()
     esquema_compat.escribir_extras(registro, extras)
     for campo, valor in extras.items():
         setattr(registro, campo, valor)
+
+    if estacion is not None:
+        inventario_service.registrar_asignacion_inicial(
+            registro,
+            categoria,
+            estacion.id_estacion,
+            usuario=administrador,
+            motivo=_texto_opcional(data, "motivo", "Motivo", 500),
+        )
     try:
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
         raise ErrorModulo("No se pudo guardar el registro. Intenta de nuevo", codigo=500)
-    return vista(registro, estacion)
+    return _serializar(registro, categoria.lower(), estacion)
 
 
 def editar_unidad_recurso(tipo, id_registro, data, usuario=None):
@@ -232,21 +237,21 @@ def editar_unidad_recurso(tipo, id_registro, data, usuario=None):
                 _positivo(data.get("capacidad"), "capacidad", "Capacidad")
             )
     else:
-        if "nombre" in data:
-            nombre = texto(data, "nombre", "Nombre", 100)
-            repetido = Recurso.query.filter(
-                db.func.lower(Recurso.nombre) == nombre.lower()
-            ).first()
-            if repetido is not None and repetido.id_recurso != id_registro:
-                raise ErrorModulo("Nombre: ya existe otro recurso con ese nombre", "nombre")
-            cambios["nombre"] = nombre
-        if "tipo_recurso" in data:
+        # El nombre ya no es único: se toma del catálogo y puede repetirse.
+        cantidad_anterior = registro.cantidad
+        claves_catalogo = ("id_catalogo", "nombre", "nombre_canonico")
+        if "tipo_recurso" in data and not any(clave in data for clave in claves_catalogo):
             tipo_recurso = texto(data, "tipo_recurso", "Tipo de recurso", 30).lower()
             if tipo_recurso not in TIPOS_RECURSO:
                 raise ErrorModulo(
                     "Tipo de recurso: elige equipo, herramienta o insumo", "tipo_recurso"
                 )
-            cambios["tipo_recurso"] = tipo_recurso
+            registro.tipo_recurso = tipo_recurso
+        if any(
+            clave in data
+            for clave in (*claves_catalogo, "codigo", "tipo_recurso")
+        ):
+            inventario_service.aplicar_identidad_recurso(registro, data)
         if "cantidad" in data:
             cambios["cantidad"] = _positivo(
                 data.get("cantidad"), "cantidad", "Cantidad", entero=True
@@ -259,10 +264,20 @@ def editar_unidad_recurso(tipo, id_registro, data, usuario=None):
         extras["unidad_medida"] = _texto_opcional(
             data, "unidad_medida", "Unidad de medida", 30
         )
+
     if "id_estacion" in data:
-        # null permite dejar el registro sin estación para asignarlo después.
+        # El cambio de estación es una operación de dominio, no un simple UPDATE.
         destino = _estacion_activa_desde(data, obligatoria=False)
-        cambios["id_estacion"] = destino.id_estacion if destino is not None else None
+        destino_id = destino.id_estacion if destino is not None else None
+        if destino_id != registro.id_estacion:
+            inventario_service.registrar_cambio_estacion(
+                registro,
+                categoria.upper(),
+                destino_id,
+                usuario=usuario,
+                motivo=_texto_opcional(data, "motivo", "Motivo", 500),
+                tipo_movimiento="REASIGNACION",
+            )
 
     for campo, valor in cambios.items():
         setattr(registro, campo, valor)
@@ -270,7 +285,19 @@ def editar_unidad_recurso(tipo, id_registro, data, usuario=None):
     esquema_compat.escribir_extras(registro, extras)
     for campo, valor in extras.items():
         setattr(registro, campo, valor)
-    registro.updated_at = db.func.now()
+    if (
+        categoria == "recurso"
+        and "cantidad" in cambios
+        and cambios["cantidad"] != cantidad_anterior
+    ):
+        inventario_service.registrar_ajuste_cantidad(
+            registro,
+            cantidad_anterior,
+            cambios["cantidad"],
+            _texto_opcional(data, "motivo", "Motivo", 500),
+            usuario,
+        )
+    registro.updated_at = datetime.now(timezone.utc)
     try:
         db.session.commit()
     except SQLAlchemyError:
@@ -341,7 +368,18 @@ def cambiar_estado(tipo, id_registro, data, usuario=None):
     esquema_compat.escribir_extras(registro, extras)
     for campo, valor in extras.items():
         setattr(registro, campo, valor)
-    registro.updated_at = db.func.now()
+    registro.updated_at = datetime.now(timezone.utc)
+    if categoria == "recurso" and esquema_compat.tiene_tabla("movimientos_inventario"):
+        inventario_service._registrar_movimiento(
+            registro,
+            "BAJA" if es_baja else "AJUSTE",
+            registro.id_estacion,
+            registro.id_estacion,
+            registro.cantidad,
+            justificativo or motivo or "Cambio de estado del recurso",
+            usuario.persona.id_persona if usuario else None,
+            None,
+        )
     if es_baja:
         _registrar_historial_baja(
             registro,
@@ -393,7 +431,18 @@ def reactivar(tipo, id_registro, usuario=None):
     esquema_compat.escribir_extras(registro, extras)
     for campo, valor in extras.items():
         setattr(registro, campo, valor)
-    registro.updated_at = db.func.now()
+    registro.updated_at = datetime.now(timezone.utc)
+    if categoria == "recurso" and esquema_compat.tiene_tabla("movimientos_inventario"):
+        inventario_service._registrar_movimiento(
+            registro,
+            "ALTA",
+            registro.id_estacion,
+            registro.id_estacion,
+            registro.cantidad,
+            "Reactivación del recurso",
+            usuario.persona.id_persona if usuario else None,
+            None,
+        )
     if not esquema_compat.tiene_tabla("historial_bajas"):
         return _serializar(registro, categoria)
     id_registro, nombre = _identificador(registro, categoria)
@@ -421,10 +470,12 @@ def reactivar(tipo, id_registro, usuario=None):
 
 
 def reasignar_a_estacion_cercana(tipo, id_registro, datos, usuario=None):
-    """Traslada el registro a la estación activa más cercana con unidades libres."""
+    """Traslada el registro a una estación cercana con unidades libres."""
+    from app.services.estaciones_service import estaciones_cercanas
+
     categoria, modelo = _modelo(tipo)
     registro = _registro(categoria, modelo, id_registro)
-    from app.services.estaciones_service import estaciones_cercanas
+    datos = datos if isinstance(datos, dict) else {}
 
     if registro.id_estacion is None:
         raise ErrorModulo(
@@ -452,29 +503,23 @@ def reasignar_a_estacion_cercana(tipo, id_registro, datos, usuario=None):
                 "Estación de destino: elige una de las opciones cercanas disponibles",
                 "id_estacion_destino",
             )
+
     justificativo = _justificativo(datos, obligatorio=True)
-    origen = db.session.get(Estacion, registro.id_estacion)
-    registro.id_estacion = destino["id_estacion"]
-    registro.estado = "DISPONIBLE"
-    registro.motivo_estado = justificativo
-    extras = {
-        "id_estacion_reasignada": destino["id_estacion"],
-        "fecha_baja": None,
-        "justificativo_baja": justificativo,
-    }
-    esquema_compat.cargar_extras(modelo, [registro])
-    esquema_compat.escribir_extras(registro, extras)
-    for campo, valor in extras.items():
-        setattr(registro, campo, valor)
-    registro.updated_at = db.func.now()
-    try:
-        db.session.commit()
-    except SQLAlchemyError:
-        db.session.rollback()
-        raise ErrorModulo("No se pudo reasignar el registro", codigo=500)
-    resultado = _serializar(
-        registro, categoria, db.session.get(Estacion, destino["id_estacion"])
+    resultado = inventario_service.asignar_activo(
+        tipo,
+        id_registro,
+        {
+            "id_estacion": destino["id_estacion"],
+            "motivo": justificativo,
+            "justificativo_baja": justificativo,
+            "reactivar": True,
+            "clave_operacion": datos.get("clave_operacion"),
+        },
+        usuario=usuario,
     )
-    resultado["reasignado_desde"] = origen.nombre if origen else None
+    registro = db.session.get(modelo, id_registro)
+    registro.updated_at = datetime.now(timezone.utc)
+    db.session.commit()
+    resultado["mensaje"] = "Registro reasignado a la estación cercana"
     resultado["distancia_km"] = destino["distancia_km"]
     return resultado
