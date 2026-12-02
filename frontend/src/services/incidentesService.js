@@ -30,6 +30,20 @@ export const avisosService = {
     }),
 };
 
+export async function rechazarIncidente(idIncidente, motivo) {
+  return await api(`/incidentes/${idIncidente}/rechazar`, {
+    method: "PATCH",
+    body: JSON.stringify({ motivo }),
+  });
+}
+
+export async function asignarEstacionAIncidente(idIncidente, idEstacion) {
+  return await api(`/incidentes/${idIncidente}/asignar-estacion`, {
+    method: "POST",
+    body: JSON.stringify({ id_estacion: idEstacion }),
+  });
+}
+
 export const incidentesService = {
   referencias: () => httpClient.get('/api/incidentes/referencias'),
   resumenOperativo: () => httpClient.get('/api/incidentes/resumen-operativo'),

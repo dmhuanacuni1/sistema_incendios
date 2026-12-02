@@ -118,6 +118,7 @@ export function IncidenteDetallePanel({
   );
   const [gravedadEdit, setGravedadEdit] = useState('MEDIA');
   const [zonaEdit, setZonaEdit] = useState('');
+  const [idEstacionSeleccionada, setIdEstacionSeleccionada] = useState("");
 
   const [idUnidadSel, setIdUnidadSel] = useState('');
   const [idRecursoSel, setIdRecursoSel] = useState('');
@@ -342,6 +343,17 @@ export function IncidenteDetallePanel({
       return a.id_estacion - b.id_estacion;
     });
 
+      // 👇 FILTRO DE ESTACIONES CON BRIGADAS DISPONIBLES Y ORDENADAS POR CERCANÍA 👇
+  const estacionesConBrigadasDisponibles = estacionesOrdenadas
+    .map((est) => {
+      const brigadasEst = brigadasEnriquecidas.filter(
+        (b) => b.id_estacion === est.id_estacion && b.estaDisponible
+      );
+      return { ...est, brigadasDisponibles: brigadasEst };
+    })
+    .filter((est) => est.brigadasDisponibles.length > 0);
+    // 👆 FIN DEL BLOQUE 👆
+
   const unidadesDisponibles = estacionesOrdenadas.flatMap((est) =>
     (est.unidades || [])
       .filter((u) => u.estado === 'DISPONIBLE')
@@ -413,6 +425,23 @@ export function IncidenteDetallePanel({
       id_zona: zonaEdit ? Number(zonaEdit) : null,
     });
   }
+
+  async function handleAsignarEstacionAdmin(e) {
+    e.preventDefault();
+    if (!idEstacionSeleccionada) return;
+    const { asignarEstacionAIncidente } = await import('../../services/incidentesService');
+    await asignarEstacionAIncidente(incidente.id_incidente, idEstacionSeleccionada);
+    alert("Estación asignada correctamente.");
+  }
+
+  async function handleRechazarIncidente() {
+    if (window.confirm("¿Estás seguro de rechazar este incidente? Se notificará a la central que no tienes brigadas disponibles.")) {
+      const { rechazarIncidente } = await import('../../services/incidentesService');
+      await rechazarIncidente(incidente.id_incidente, "Estación sin brigadas disponibles");
+      alert("Incidente rechazado.");
+    }
+  }
+  // 👆 FIN DE LAS FUNCIONES 👆
 
   async function handleDespacharUnidadSubmit(e) {
     e.preventDefault();
@@ -569,6 +598,18 @@ export function IncidenteDetallePanel({
           >
             Ver Expediente / Acta
           </button>
+                    {/* Botón para que el operador rechace */}
+          {esOperadorOAdmin && incidente.estado === 'ACTIVO' && (
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={handleRechazarIncidente}
+              disabled={loading}
+              title="Notificar a la central que no hay brigadas en tu estación"
+            >
+              ❌ Rechazar (Sin brigadas)
+            </button>
+          )}
         </div>
       </div>
 
@@ -904,6 +945,63 @@ export function IncidenteDetallePanel({
                 : `Dotación mínima sugerida cubierta para gravedad ${incidente.gravedad}.`}
             </small>
           </div>
+
+          {/* 👇 PANEL DE ASIGNACIÓN DIRECTA PARA EL ADMINISTRADOR 👇 */}
+          {esOperadorOAdmin && incidente.estado !== 'CERRADO' && (
+            <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                <span style={{ fontSize: '20px' }}>🏢</span>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: '14px', color: '#1e293b' }}>Asignación Directa a Estación</h4>
+                  <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Solo se muestran estaciones con brigadas disponibles (ordenadas por cercanía).</p>
+                </div>
+              </div>
+              
+                            {estacionesConBrigadasDisponibles.length === 0 ? (
+                <p style={{ fontSize: '13px', color: '#ef4444' }}>No hay estaciones cercanas con brigadas disponibles en este momento.</p>
+              ) : (
+                <form onSubmit={handleAsignarEstacionAdmin} style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', boxSizing: 'border-box' }}>
+                  <select 
+                    style={{ 
+                      width: '100%', 
+                      minWidth: 0, // 👈 TRUCO CLAVE: Evita que el texto largo del select rompa el flexbox
+                      padding: '8px', 
+                      borderRadius: '6px', 
+                      border: '1px solid #cbd5e1', 
+                      height: '40px' 
+                    }}
+                    value={idEstacionSeleccionada}
+                    onChange={(e) => setIdEstacionSeleccionada(e.target.value)}
+                    required
+                  >
+                    <option value="">Seleccione una estación...</option>
+                    {estacionesConBrigadasDisponibles.map(est => (
+                      <option key={est.id_estacion} value={est.id_estacion}>
+                        {est.nombre} — 📍 {est.distanciaKm ? `${est.distanciaKm} km` : 'Sin coordenadas'} (👥 {est.brigadasDisponibles.length} disp.)
+                      </option>
+                    ))}
+                  </select>
+                  <button 
+                    type="submit" 
+                    className="btn-primary" 
+                    disabled={loading || !idEstacionSeleccionada}
+                    style={{ 
+                      width: '100%', // 👈 El botón ocupa todo el ancho disponible
+                      height: '40px', 
+                      borderRadius: '6px', 
+                      whiteSpace: 'nowrap',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    Asignar y Notificar
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+          {/* 👆 FIN DEL PANEL 👆 */}
 
           {esOperadorOAdmin && incidente.estado !== 'CERRADO' && (
             <>

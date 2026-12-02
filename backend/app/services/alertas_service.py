@@ -195,6 +195,21 @@ class AlertasService:
 
         return True
 
+    def notificar_asignacion_estacion(self, id_incidente: int, id_estacion: int):
+        incidente = Incidente.query.get(id_incidente)
+        if not incidente: return None
+
+        # Buscar al operador de esa estación usando SQL directo (como en tu método original)
+        query = text("SELECT id_operador FROM estaciones WHERE id_estacion = :id_est")
+        res = db.session.execute(query, {"id_est": id_estacion}).fetchone()
+        
+        if res and res[0]:
+            id_operador = res[0]
+            tipo_alerta = "ALERTA ROJA - EVACUACIÓN"
+            mensaje = f"🚒 ASIGNACIÓN DIRECTA: El administrador te ha asignado el Incidente #{id_incidente}. Ubicación: {incidente.ubicacion}. Por favor, asigna una brigada."
+            return self._crear_alerta_base(tipo_alerta, mensaje, id_incidente, [id_operador])
+        return None
+
     def notificar_aviso_ciudadano(self, aviso):
         # (Tu código anterior se mantiene igual)
         if not aviso or not aviso.id_ciudadano: return None
