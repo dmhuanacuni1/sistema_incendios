@@ -244,7 +244,9 @@ class IncidenteService:
 
     def cambiar_estado(self, id_incidente: int, nuevo_estado: str) -> Incidente:
         validate_enum(nuevo_estado, ESTADOS_INCIDENTE, "estado")
-        incidente = self.obtener_incidente(id_incidente)
+        incidente = db.session.query(Incidente).filter_by(id_incidente=id_incidente).with_for_update().first()
+        if incidente is None:
+            raise NotFoundError(f"Incidente con id {id_incidente} no encontrado")
 
         if incidente.estado == nuevo_estado:
             return incidente
@@ -290,8 +292,15 @@ class IncidenteService:
 
         incidente.estado = nuevo_estado
         db.session.commit()
-        return incidente
 
+        # 👇 AGREGAR ESTAS LÍNEAS 👇
+        # Importamos el servicio de alertas aquí dentro para evitar importaciones circulares
+        from app.services.alertas_service import AlertasService
+        alertas_service = AlertasService()
+        alertas_service.notificar_cambio_estado(incidente)
+        # 👆 FIN DE LO AGREGADO 👆
+
+        return incidente
     def actualizar_incidente(
         self, id_incidente: int, data: dict[str, Any]
     ) -> Incidente:

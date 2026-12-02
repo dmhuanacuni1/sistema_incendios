@@ -58,11 +58,23 @@ export default function HistorialAlertasPage() {
         historial: historial.length,
       };
     }
+    const incidentesAtendidosUnicos = new Set(
+      historial
+        .filter(h => h.estado === "Atendida" && h.id_incidente) // Solo los atendidos que tengan ID de incidente
+        .map(h => h.id_incidente) // Extraemos solo el ID (ej. 25, 25, 16 -> Set lo convierte en 25, 16)
+    ).size;
     return {
+      // Críticas: que sean críticas y que NO estén atendidas
       criticas: historial.filter(h => h.prioridad === "Crítica" && h.estado !== "Atendida").length,
+      
+      // Pendientes: que estén pendientes (avisos o alertas sin cerrar)
       pendientes: historial.filter(h => h.estado === "Pendiente").length,
-      seguimiento: historial.filter(h => h.prioridad === "Alta").length,
-      atendidas: historial.filter(h => h.estado === "Atendida").length,
+      
+      // En seguimiento: Alertas Altas (Amarillas) que sigan activas
+      seguimiento: historial.filter(h => h.prioridad === "Alta" && h.estado !== "Atendida").length,
+      
+      // Atendidas: las que ya se cerraron
+      atendidas: incidentesAtendidosUnicos,
     };
   }, [historial, esBombero]);
 
@@ -236,7 +248,7 @@ export default function HistorialAlertasPage() {
         )}
 
         {/* Tabla */}
-        <div style={{ backgroundColor: "white", borderRadius: "8px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)", overflow: "hidden" }}>
+        <div style={{ backgroundColor: "white", borderRadius: "8px", boxShadow: "0 1px 3px rgba(0,0,0,0.1)", overflow: "hidden", width: "100%" }}>
           
           {!esBombero && (
             <div style={{ padding: "16px 20px", borderBottom: "1px solid #E5E7EB", display: "flex", gap: "12px", alignItems: "center" }}>
@@ -289,13 +301,13 @@ export default function HistorialAlertasPage() {
 
                         {!esBombero && <td style={{ padding: "16px 20px", fontSize: "14px", color: "#374151" }}>{item.tipo}</td>}
                         
-                        <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563", maxWidth: "300px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563", minWidth: "250px", maxWidth: "400px", whiteSpace: "normal", wordBreak: "break-word", lineHeight: "1.5" }}>
                           {item.mensaje}
                         </td>
-                        <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <Icono nombre="ubicacion" tamano={16} />
-                            {item.ubicacion}
+                        <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563", minWidth: "150px", maxWidth: "250px" }}>
+                          <div style={{ display: "flex", alignItems: "flex-start", gap: "6px" }}>
+                            <div style={{ marginTop: "2px" }}><Icono nombre="ubicacion" tamano={16} /></div>
+                            <span style={{ wordBreak: "break-word", lineHeight: "1.4" }}>{item.ubicacion}</span>
                           </div>
                         </td>
                         <td style={{ padding: "16px 20px" }}>

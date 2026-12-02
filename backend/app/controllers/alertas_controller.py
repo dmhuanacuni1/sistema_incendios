@@ -65,9 +65,22 @@ class AlertasController:
             if a.incidente and a.incidente.ubicacion:
                 ubicacion = a.incidente.ubicacion
 
-            estado = "Pendiente"
-            if prioridad == "Crítica": estado = "Alerta Inmediata"
-            elif prioridad == "Baja": estado = "Atendida"
+            # 👇 NUEVA LÓGICA DE ESTADO 👇
+            # El estado ahora depende del estado del incidente vinculado, no solo del color de la alerta
+            if a.incidente:
+                estado_inc = a.incidente.estado
+                if estado_inc in ["CERRADO", "EXTINGUIDO", "CONTROLADO"]:
+                    estado = "Atendida"
+                elif estado_inc == "ACTIVO" and prioridad == "Crítica":
+                    estado = "Alerta Inmediata"
+                else:
+                    estado = "Pendiente"
+            else:
+                # Si la alerta no tiene incidente (ej. un aviso de ciudadano), usamos la lógica anterior
+                estado = "Pendiente"
+                if prioridad == "Crítica": estado = "Alerta Inmediata"
+                elif prioridad == "Baja": estado = "Atendida"
+            # 👆 FIN DE LA NUEVA LÓGICA 👆
 
             data.append({
                 "id_alerta": a.id_alerta,

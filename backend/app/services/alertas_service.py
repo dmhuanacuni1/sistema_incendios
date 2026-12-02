@@ -8,6 +8,7 @@ from app.models.estacion import Estacion
 from app.models.brigada import BrigadaMiembro
 from app.utils.geo_utils import extract_coordinates, haversine_km
 from sqlalchemy import text
+from datetime import timedelta
 
 class AlertasService:
 
@@ -131,23 +132,68 @@ class AlertasService:
         return None
 
     def notificar_cambio_estado(self, incidente: Incidente):
-        # (Tu código anterior se mantiene igual)
-        if not incidente.id_aviso: return None
-        try:
-            query = text(f"SELECT id_ciudadano FROM avisos_incendio WHERE id_aviso = {incidente.id_aviso}")
-            resultado = db.session.execute(query).fetchone()
-            if resultado and resultado[0]:
-                if incidente.estado in ["CONTROLADO", "EXTINGUIDO", "CERRADO"]:
-                    tipo_alerta = "ALERTA VERDE - CONTROLADO"
-                    tipo = self._obtener_tipo_alerta(tipo_alerta)
-                    mensaje = tipo.plantilla_mensaje.replace("{zona}", str(incidente.ubicacion))
-                else:
-                    tipo_alerta = "ALERTA AMARILLA - PREVENCIÓN"
-                    mensaje = f"El incidente en {incidente.ubicacion} ha cambiado su estado a: {incidente.estado}."
-                return self._crear_alerta_base(tipo_alerta, mensaje, incidente.id_incidente, [resultado[0]])
-        except Exception as e:
-             print(f"Error notificando cambio de estado: {e}")
-        return None
+        # 1. Notificar al Ciudadano (si el incidente proviene de un aviso)
+        if incidente.id_aviso:
+            try:
+                query = text(f"SELECT id_ciudadano FROM avisos_incendio WHERE id_aviso = {incidente.id_aviso}")
+                resultado = db.session.execute(query).fetchone()
+                
+                if resultado and resultado[0]:
+                    id_ciudadano = resultado[0]
+                    
+                    if incidente.estado in ["CONTROLADO", "EXTINGUIDO", "CERRADO"]:
+                        tipo_alerta = "ALERTA VERDE - CONTROLADO"
+                        
+                        # 👇 VALIDACIÓN ANTI-DUPLICADOS PARA EL CIUDADANO 👇
+                        # Buscamos si ya le enviamos una ALERTA VERDE a este ciudadano por este incidente
+                        alerta_previa = Alerta.query.join(AlertaDestinatario).filter(
+                            Alerta.id_incidente == incidente.id_incidente,
+                            Alerta.tipo.has(nombre="ALERTA VERDE - CONTROLADO"),
+                            AlertaDestinatario.id_persona == id_ciudadano
+                        ).first()
+
+                        if not alerta_previa:
+                            tipo = self._obtener_tipo_alerta(tipo_alerta)
+                            mensaje_ciudadano = tipo.plantilla_mensaje.replace("{zona}", str(incidente.ubicacion))
+                            self._crear_alerta_base(tipo_alerta, mensaje_ciudadano, incidente.id_incidente, [id_ciudadano])
+                        # 👆 FIN DE LA VALIDACIÓN 👆
+
+                    else:
+                        # Si el incidente vuelve a estar ACTIVO (ej. se reabre), sí le avisamos
+                        tipo_alerta = "ALERTA AMARILLA - PREVENCIÓN"
+                        mensaje_ciudadano = f"El incidente en {incidente.ubicacion} ha cambiado su estado a: {incidente.estado}."
+                        self._crear_alerta_base(tipo_alerta, mensaje_ciudadano, incidente.id_incidente, [id_ciudadano])
+                        
+            except Exception as e:
+                 print(f"Error notificando a ciudadano: {e}")
+
+        # 2. Notificar a Operadores y Administradores (CENTRAL)
+        operadores_admins = Usuario.query.join(Rol).filter(Rol.nombre_rol.in_(["OPERADOR", "ADMINISTRADOR"])).all()
+        ids_staff = [u.id_persona for u in operadores_admins]
+
+        if ids_staff:
+            # Validación para evitar duplicados EXTINGUIDO/CERRADO en el staff
+            if incidente.estado == "CERRADO":
+                alerta_extinguido_previa = Alerta.query.filter(
+                    Alerta.id_incidente == incidente.id_incidente,
+                    Alerta.mensaje.like("%EXTINGUIDO%")
+                ).first()
+                
+                if alerta_extinguido_previa:
+                    return True # Si ya se notificó que se extinguió, no notificamos el cierre
+            
+            if incidente.estado in ["CONTROLADO", "EXTINGUIDO", "CERRADO"]:
+                tipo_staff = "ALERTA VERDE - CONTROLADO"
+                emoji = "✅"
+            else:
+                tipo_staff = "ALERTA AMARILLA - PREVENCIÓN"
+                emoji = "⚠️"
+                
+            mensaje_staff = f"{emoji} INCIDENTE {incidente.estado}: El Incidente #{incidente.id_incidente} en {incidente.ubicacion} ha finalizado o cambiado de estado."
+            
+            self._crear_alerta_base(tipo_staff, mensaje_staff, incidente.id_incidente, ids_staff)
+
+        return True
 
     def notificar_aviso_ciudadano(self, aviso):
         # (Tu código anterior se mantiene igual)
