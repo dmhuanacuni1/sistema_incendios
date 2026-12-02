@@ -389,6 +389,7 @@ export function IncidentesPage() {
         ...(idCiudadano ? { id_ciudadano: idCiudadano } : {}),
       });
       const creado = res.data;
+      setPickedPoint(null);
       if (esCiudadano && creado) {
         setMisAvisos((prev) => [
           creado,
@@ -396,7 +397,6 @@ export function IncidentesPage() {
         ]);
         setUltimoAvisoCiudadanoId(creado.id_aviso);
       } else {
-        setPickedPoint(null);
         await Promise.all([cargarAvisos(), cargarResumen()]);
       }
       notify(
@@ -766,9 +766,14 @@ export function IncidentesPage() {
         cargarDetalle(idIncidente),
         cargarResumen(),
         cargarReferencias(),
+        cargarEstaciones(),
         cargarDatosBrigadaBombero(),
       ]);
-      notify(`Estado de brigada actualizado a ${estado}`);
+      notify(
+        estado === 'LIBERADA'
+          ? 'Brigada liberada y sus unidades/recursos retornados a base'
+          : `Estado de brigada actualizado a ${estado}`
+      );
     });
   }
 

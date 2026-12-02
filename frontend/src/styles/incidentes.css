@@ -4707,6 +4707,39 @@
   font-weight: 600;
 }
 
+.inc-dispatch-state-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.75rem;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.inc-dispatch-state-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.83rem;
+  color: #1e293b;
+}
+
+.inc-dispatch-state-copy small {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.inc-dispatch-state-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
 .inc-informe-card {
   background: #ffffff;
   border: 1px solid #e5e5e5;
@@ -4754,6 +4787,41 @@
   font-size: 0.82rem;
   font-weight: 700;
   color: #4b5563;
+}
+
+.inc-embedded-danos-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.inc-embedded-danos-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: #331e29;
+}
+
+.inc-danos-campo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  font-size: 0.79rem;
+  color: #431407;
+}
+
+.inc-danos-campo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
 }
 
 .inc-informe-head {
