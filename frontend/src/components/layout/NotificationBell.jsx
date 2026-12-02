@@ -159,7 +159,7 @@ export default function NotificationBell() {
                   </p>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "8px" }}>
                     <span style={{ fontSize: "11px", color: "#a0aec0" }}>
-                      {new Date(alerta.fecha).toLocaleTimeString()}
+                      {new Date(alerta.fecha).toLocaleString()}
                     </span>
                     <button 
                       onClick={(e) => handleConfirmar(e, alerta.id_alerta)}

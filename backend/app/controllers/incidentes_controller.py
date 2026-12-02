@@ -81,6 +81,7 @@ class IncidentesController:
         incidente = self._incidentes.crear_incidente(payload)
 
         try:
+            # Esta función ahora busca estaciones cercanas y al admin
             self._alertas.generar_alerta_nuevo_incidente(incidente)
             self._alertas.notificar_registro_ciudadano(incidente)
         except Exception as e:

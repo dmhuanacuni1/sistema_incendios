@@ -35,25 +35,50 @@ class AlertasController:
         return success_response(message="Recepción confirmada correctamente")
 
     def historial(self):
-        """Para Operador/Admin (RF-09). Validación manual de roles."""
+        """Para Operador/Admin (ven todo) y Bombero (ve solo sus asignaciones)."""
         usuario = g.usuario
-        
-        # Validación manual: Solo ADMINISTRADOR u OPERADOR
         rol_usuario = getattr(getattr(usuario, "rol", None), "nombre_rol", "")
-        if rol_usuario not in ["ADMINISTRADOR", "OPERADOR"]:
+        
+        # Ahora permitimos al Bombero
+        if rol_usuario not in ["ADMINISTRADOR", "OPERADOR", "BOMBERO"]:
             raise ValidationError("No tiene permisos para ver el historial de alertas.")
 
-        # FILTRO: Ocultamos los mensajes de "REPORTE REGISTRADO" que son solo para ciudadanos
-        alertas = Alerta.query.filter(
-            ~Alerta.mensaje.like("✅ REPORTE REGISTRADO%")
-        ).order_by(Alerta.fecha_hora.desc()).limit(100).all()
+        # Base de la consulta: excluimos los reportes de ciudadanos
+        query = Alerta.query.filter(~Alerta.mensaje.like("✅ REPORTE REGISTRADO%"))
+
+        # Si es BOMBERO, hacemos JOIN con la tabla de destinatarios para que solo vea las suyas
+        if rol_usuario == "BOMBERO":
+            query = query.join(AlertaDestinatario).filter(
+                AlertaDestinatario.id_persona == usuario.id_persona
+            )
+
+        alertas = query.order_by(Alerta.fecha_hora.desc()).limit(100).all()
         
-        data = [{
-            "id_alerta": a.id_alerta,
-            "id_incidente": a.id_incidente,
-            "tipo": a.tipo.nombre,
-            "mensaje": a.mensaje,
-            "fecha_hora": a.fecha_hora.isoformat()
-        } for a in alertas]
+        data = []
+        for a in alertas:
+            prioridad = "Media"
+            if "ROJA" in a.tipo.nombre: prioridad = "Crítica"
+            elif "AMARILLA" in a.tipo.nombre: prioridad = "Alta"
+            elif "VERDE" in a.tipo.nombre: prioridad = "Baja"
+
+            ubicacion = "Ubicación no registrada"
+            if a.incidente and a.incidente.ubicacion:
+                ubicacion = a.incidente.ubicacion
+
+            estado = "Pendiente" 
+            if prioridad == "Crítica": estado = "Alerta Inmediata"
+            elif prioridad == "Baja": estado = "Atendida"
+
+            data.append({
+                "id_alerta": a.id_alerta,
+                "codigo": f"ALT-{a.id_alerta:03d}",
+                "id_incidente": a.id_incidente,
+                "tipo": a.tipo.nombre,
+                "mensaje": a.mensaje,
+                "ubicacion": ubicacion,
+                "prioridad": prioridad,
+                "estado": estado,
+                "fecha_hora": a.fecha_hora.isoformat()
+            })
         
         return success_response(data=data, message="Historial de alertas")

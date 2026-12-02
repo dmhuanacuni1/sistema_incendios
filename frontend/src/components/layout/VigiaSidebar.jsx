@@ -238,7 +238,81 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
 
               )}
             </li>
-            {(rol === "ADMINISTRADOR" || rol === "OPERADOR") && (
+            {OPERATIVOS.includes(rol) && (
+              <li>
+                <Link
+                  to="/brigadas"
+                  className={`vg-nav-enlace${enBrigadas ? " activo" : ""}`}
+                  onClick={() => setSidebarAbierto(false)}
+                  title={colapsado ? "Brigadas" : undefined}
+                  aria-current={enBrigadas ? "page" : undefined}
+                >
+                  <span className="vg-nav-numero">2</span>
+                  <Icono nombre="escudo" tamano={18} />
+                  <span className="vg-nav-texto">Brigadas</span>
+                </Link>
+              </li>
+            )}
+            {(OPERATIVOS.includes(rol) || rol === "CIUDADANO") && (
+              <li>
+                <Link
+                  to="/zonas-riesgo"
+                  className={`vg-nav-enlace${enZonas ? " activo" : ""}`}
+                  onClick={() => setSidebarAbierto(false)}
+                  title={colapsado ? "Zonas de Riesgo" : undefined}
+                  aria-current={enZonas ? "page" : undefined}
+                >
+                  <span className="vg-nav-numero">
+                    {OPERATIVOS.includes(rol) ? "3" : "2"}
+                  </span>
+                  <Icono nombre="ubicacion" tamano={18} />
+                  <span className="vg-nav-texto">Zonas de Riesgo</span>
+                </Link>
+              </li>
+            )}
+            {OPERATIVOS.includes(rol) && (
+              <li>
+                <button
+                  type="button"
+                  className={`vg-nav-enlace inc-nav-toggle${enModuloRecursos ? " activo" : ""}`}
+                  onClick={handleClickRecursos}
+                  title={colapsado ? "Recursos y Estaciones" : undefined}
+                  aria-expanded={recursosAbierto}
+                >
+                  <span className="vg-nav-numero">4</span>
+                  <Icono nombre="estacion" tamano={18} />
+                  <span className="vg-nav-texto">Recursos y Estaciones</span>
+                  <span
+                    className={`inc-nav-chevron${recursosAbierto ? " abierto" : ""}`}
+                    aria-hidden="true"
+                  >
+                    <Icono nombre="chevronDerecha" tamano={14} />
+                  </span>
+                </button>
+
+                {recursosAbierto && (
+                  <ul className="inc-nav-submenu" aria-label="Vistas de Recursos y Estaciones">
+                    {itemsSubmenuRecursos.map((item) => {
+                      const activo = enModuloRecursos && vistaRecursos === item.id;
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            className={`inc-nav-subitem${activo ? " activo" : ""}`}
+                            onClick={() => handleSeleccionarVistaRecursos(item.ruta)}
+                            aria-current={activo ? "page" : undefined}
+                          >
+                            <Icono nombre={item.icono} tamano={15} />
+                            <span className="inc-nav-subtexto">{item.label}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </li>
+            )}
+            {(rol === "ADMINISTRADOR" || rol === "OPERADOR" || rol === "BOMBERO") && (
               <li>
                 <Link
                   to="/alertas"
@@ -249,7 +323,7 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 >
                   <span className="vg-nav-numero">5</span>
                   <Icono nombre="historial" tamano={18} />
-                  <span className="vg-nav-texto">Alertas y Notificaciones</span>
+                  <span className="vg-nav-texto">Mis Alertas / Asignaciones</span>
                 </Link>
               </li>
             )}
