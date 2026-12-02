@@ -185,13 +185,9 @@ export default function MapaSelectorZona({
           const copia = puntosValidos(puntosRef.current);
           copia[i] = { lat: redondear(lat), lng: redondear(lng) };
           onChangeRef.current?.(copia);
-<<<<<<< HEAD
           if (modoRef.current === "punto" || copia.length === 1 || (!puntoExactoRef.current && i === 0)) {
             detectarDireccion(lat, lng);
           }
-=======
-          if (modoRef.current === "punto") detectarDireccion(lat, lng);
->>>>>>> origin/main
         })
         .addTo(capa);
     });

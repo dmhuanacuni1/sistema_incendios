@@ -12,16 +12,13 @@ from app.models.zona_riesgo import ZonaRiesgo, FocoCalorSatelital, AlertaPrevent
 from app.config.database import db
 from app.models.historial_zona import HistorialZona
 
-# ---------------------------------------------------------------------------
-# CU08: Calculo dinamico del nivel de riesgo (Regla 30-30-30)
-# ---------------------------------------------------------------------------
 
 def calcular_nivel_riesgo(temperatura, humedad, velocidad_viento):
     """
     Regla 30-30-30:
-      - Temperatura > 30 C  => incrementa riesgo
-      - Humedad < 30 %      => incrementa riesgo
-      - Viento > 30 km/h   => incrementa riesgo
+- Temperatura > 30 C  => incrementa riesgo
+- Humedad < 30 %      => incrementa riesgo
+- Viento > 30 km/h   => incrementa riesgo
     Retorna: 'BAJO', 'MEDIO', 'ALTO' o 'EXTREMO'
     """
     puntos = 0
@@ -41,17 +38,7 @@ def recalcular_nivel_zona(zona):
     return calcular_nivel_riesgo(zona.temperatura, zona.humedad, zona.velocidad_viento)
 
 
-# ---------------------------------------------------------------------------
-# Validacion de duplicados (nombre y ubicacion)
-# ---------------------------------------------------------------------------
-
-<<<<<<< HEAD
-# Dos zonas cuyo centro este a menos de esta distancia (30 m) se consideran en el mismo punto.
 DISTANCIA_DUPLICADO_KM = 0.03
-=======
-# Dos zonas cuyo centro este a menos de esta distancia se consideran la misma.
-DISTANCIA_DUPLICADO_KM = 0.5
->>>>>>> origin/main
 
 
 def normalizar_texto(texto):
@@ -85,36 +72,22 @@ def distancia_km(a, b):
     return 2 * radio * math.asin(math.sqrt(h))
 
 
-<<<<<<< HEAD
 def validar_zona_duplicada(nombre, coordenadas, excluir_id=None, ubicacion=None):
     """Impide registrar una zona duplicada exacta (mismo nombre y ubicación, o en el mismo punto)."""
     nombre_norm = normalizar_texto(nombre)
     ubicacion_norm = normalizar_texto(ubicacion)
-=======
-def validar_zona_duplicada(nombre, coordenadas, excluir_id=None):
-    """Impide registrar una zona con el mismo nombre o en la misma ubicacion que otra."""
-    nombre_norm = normalizar_texto(nombre)
->>>>>>> origin/main
     centro = centroide_coordenadas(coordenadas)
     for zona in ZonaRiesgo.query.all():
         if excluir_id is not None and zona.id_zona == excluir_id:
             continue
-<<<<<<< HEAD
         mismo_nombre = nombre_norm and normalizar_texto(zona.nombre) == nombre_norm
         misma_ubicacion = not ubicacion_norm or normalizar_texto(zona.ubicacion) == ubicacion_norm
         if mismo_nombre and misma_ubicacion:
-=======
-        if nombre_norm and normalizar_texto(zona.nombre) == nombre_norm:
->>>>>>> origin/main
             raise ValueError(f"Ya existe una zona registrada con el nombre «{zona.nombre}»")
         centro_zona = centroide_coordenadas(zona.coordenadas)
         if centro and centro_zona and distancia_km(centro, centro_zona) <= DISTANCIA_DUPLICADO_KM:
             raise ValueError(
-<<<<<<< HEAD
                 f"Ya existe la zona «{zona.nombre}» registrada en este mismo punto "
-=======
-                f"Ya existe la zona «{zona.nombre}» registrada en esta misma ubicación "
->>>>>>> origin/main
                 f"(a menos de {int(DISTANCIA_DUPLICADO_KM * 1000)} m)"
             )
 
@@ -133,10 +106,6 @@ def _validar_clima(payload):
         if not (minimo <= numero <= maximo):
             raise ValueError(f"El campo '{campo}' debe estar entre {minimo} y {maximo}")
 
-
-# ---------------------------------------------------------------------------
-# Resolucion de enlaces de Google Maps a coordenadas GPS
-# ---------------------------------------------------------------------------
 
 def resolver_link_ubicacion(texto):
     """
@@ -157,7 +126,6 @@ def resolver_link_ubicacion(texto):
 
     def extraer(url):
         url = unquote(url)
-        # Pin del mapa: @lat,lng; y parámetros habituales de búsqueda o destino.
         match = re.search(r'@\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)', url)
         if match:
             par = validar_par(*match.groups())
@@ -172,13 +140,11 @@ def resolver_link_ubicacion(texto):
                     par = validar_par(*match.groups())
                     if par:
                         return par
-        # Formato de enlaces compartidos de Maps: !3dLAT!4dLNG.
         match = re.search(r'!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)', url)
         if match:
             par = validar_par(*match.groups())
             if par:
                 return par
-        # También aparece como !2dLNG!3dLAT.
         match = re.search(r'!2d(-?\d+(?:\.\d+)?)!3d(-?\d+(?:\.\d+)?)', url)
         if match:
             par = validar_par(match.group(2), match.group(1))
@@ -186,7 +152,6 @@ def resolver_link_ubicacion(texto):
                 return par
         return None
 
-    # Aceptar coordenadas pegadas directamente, incluso sin decimales.
     directo = re.search(r'(?<![\d.])(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)(?![\d.])', texto)
     if directo:
         par = validar_par(*directo.groups())
@@ -227,16 +192,8 @@ def resolver_link_ubicacion(texto):
     return {**par, "url_final": url_final, "fuente": "google_maps_enlace"} if par else None
 
 
-# ---------------------------------------------------------------------------
-# CU07: Listado con datos geoespaciales
-# ---------------------------------------------------------------------------
-
 def listar_zonas(nivel_riesgo=None, estado=None):
-<<<<<<< HEAD
-    """Retorna todas las zonas de riesgo registradas."""
-=======
     """Retorna todas las zonas indicando si provienen de una solicitud ciudadana."""
->>>>>>> origin/main
     query = ZonaRiesgo.query
 
     if nivel_riesgo:
@@ -267,10 +224,6 @@ def obtener_zona(id_zona):
     return ZonaRiesgo.query.get(id_zona)
 
 
-# ---------------------------------------------------------------------------
-# CU03: Crear zona con poligono cartografico
-# ---------------------------------------------------------------------------
-
 def crear_zona(payload):
     """
     Crea una nueva zona de riesgo con coordenadas GPS.
@@ -282,11 +235,7 @@ def crear_zona(payload):
 
     ubicacion = payload["ubicacion"].strip()
     nombre = (payload.get("nombre") or "").strip() or ubicacion[:100]
-<<<<<<< HEAD
     validar_zona_duplicada(nombre, payload.get("coordenadas"), ubicacion=ubicacion)
-=======
-    validar_zona_duplicada(nombre, payload.get("coordenadas"))
->>>>>>> origin/main
 
     temperatura = payload.get("temperatura") if payload.get("temperatura") not in (None, "") else 25.0
     humedad = payload.get("humedad") if payload.get("humedad") not in (None, "") else 40.0
@@ -337,19 +286,12 @@ def actualizar_zona(id_zona, payload):
     if "coordenadas" in payload:
         _validar_coordenadas(payload["coordenadas"], requiere=True)
     _validar_clima(payload)
-<<<<<<< HEAD
     if "nombre" in payload or "ubicacion" in payload or "coordenadas" in payload:
-=======
-    if "nombre" in payload or "coordenadas" in payload:
->>>>>>> origin/main
         validar_zona_duplicada(
             payload.get("nombre", zona.nombre),
             payload.get("coordenadas", zona.coordenadas),
             excluir_id=id_zona,
-<<<<<<< HEAD
             ubicacion=payload.get("ubicacion", zona.ubicacion),
-=======
->>>>>>> origin/main
         )
 
     antes = {
@@ -387,7 +329,6 @@ def actualizar_zona(id_zona, payload):
             valor = list(valor)
         setattr(zona, campo, valor)
 
-    # El nivel indicado por el administrador manda; solo se recalcula con el clima si no se indica.
     if "nivel_riesgo" in payload:
         zona.nivel_riesgo = payload["nivel_riesgo"].upper()
     elif any(k in payload for k in ("temperatura", "humedad", "velocidad_viento")):
@@ -440,9 +381,7 @@ def eliminar_zona(id_zona):
     if not zona:
         return False
 
-    # El historial tiene una FK restrictiva y pertenece a la zona eliminada.
     HistorialZona.query.filter_by(id_zona=id_zona).delete(synchronize_session=False)
-    # Mantener las solicitudes aprobadas aunque se elimine la zona que generaron.
     SolicitudZona.query.filter_by(id_zona=id_zona).update(
         {SolicitudZona.id_zona: None}, synchronize_session=False
     )
@@ -450,10 +389,6 @@ def eliminar_zona(id_zona):
     db.session.commit()
     return True
 
-
-# ---------------------------------------------------------------------------
-# CU09: Focos de calor satelitales
-# ---------------------------------------------------------------------------
 
 def listar_focos_calor(horas=24):
     """Retorna focos detectados en las ultimas N horas."""
@@ -464,10 +399,6 @@ def listar_focos_calor(horas=24):
     ).order_by(FocoCalorSatelital.fecha_deteccion.desc()).all()
     return [f.to_dict() for f in focos]
 
-
-# ---------------------------------------------------------------------------
-# CU10: Emitir alerta preventiva COE
-# ---------------------------------------------------------------------------
 
 def emitir_alerta_coe(id_zona, payload):
     """
@@ -498,8 +429,6 @@ def emitir_alerta_coe(id_zona, payload):
     db.session.add(alerta)
     db.session.commit()
 
-    # Toda alerta preventiva también entra al historial de alertas y queda
-    # vinculada a su zona de riesgo en el flujo (brigadas/incidentes/zonas).
     try:
         from app.services.alertas_service import AlertasService
 
@@ -514,10 +443,6 @@ def emitir_alerta_coe(id_zona, payload):
         print(f"⚠️ No se pudo registrar la alerta en el flujo: {error}")
     return alerta, None
 
-
-# ---------------------------------------------------------------------------
-# Helpers internos
-# ---------------------------------------------------------------------------
 
 def _validar_payload_zona(payload, requiere_ubicacion_gps=False):
     if not isinstance(payload, dict):
@@ -557,10 +482,6 @@ def _validar_coordenadas(coordenadas, requiere=False):
             raise ValueError("Hay coordenadas GPS fuera de rango")
 
 
-# ---------------------------------------------------------------------------
-# Comparativa: superficie quemada por departamento y anio
-# ---------------------------------------------------------------------------
-
 def obtener_superficie_quemada():
     """Retorna hectareas por departamento y anio, con porcentajes y totales."""
     from app.models.zona_riesgo import SuperficieQuemada
@@ -583,7 +504,6 @@ def obtener_superficie_quemada():
                 a: round(vals.get(a, 0) * 100 / totales[a]) if totales[a] else 0 for a in anios
             },
         })
-    # Orden por superficie del ultimo anio con mayor acumulado
     departamentos.sort(key=lambda d: sum(d["valores"].values()), reverse=True)
     return {"anios": anios, "departamentos": departamentos, "totales": totales}
 
