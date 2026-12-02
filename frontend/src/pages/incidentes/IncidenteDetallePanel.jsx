@@ -342,8 +342,7 @@ export function IncidenteDetallePanel({
       if (distA !== distB) return distA - distB;
       return a.id_estacion - b.id_estacion;
     });
-
-      // 👇 FILTRO DE ESTACIONES CON BRIGADAS DISPONIBLES Y ORDENADAS POR CERCANÍA 👇
+    // 👇 FILTRO DE ESTACIONES CON BRIGADAS DISPONIBLES Y ORDENADAS POR CERCANÍA 👇
   const estacionesConBrigadasDisponibles = estacionesOrdenadas
     .map((est) => {
       const brigadasEst = brigadasEnriquecidas.filter(
