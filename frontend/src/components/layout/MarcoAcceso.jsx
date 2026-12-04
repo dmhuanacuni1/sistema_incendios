@@ -23,6 +23,7 @@ export default function MarcoAcceso() {
   const esRegistro = pathname === "/registro";
   const esRecuperar = pathname === "/recuperar";
   const esRestablecer = pathname.startsWith("/restablecer");
+  const volverALogin = esRegistro || esRecuperar || esRestablecer;
   const titulo = esRegistro
     ? "Crear cuenta"
     : esRecuperar
@@ -40,7 +41,11 @@ export default function MarcoAcceso() {
 
   return (
     <main className="lienzo">
-      <Link to="/" className="boton-volver" aria-label="Volver">
+      <Link
+        to={volverALogin ? "/login" : "/"}
+        className="boton-volver"
+        aria-label={volverALogin ? "Volver al inicio de sesión" : "Volver a la pantalla principal"}
+      >
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path
             d="M14.5 6 L8.5 12 L14.5 18"

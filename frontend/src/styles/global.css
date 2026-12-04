@@ -29,8 +29,8 @@ a { color: #1c1c1f; }
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 28px 16px;
-  background: #f7f7f7;
+  padding: 36px 28px;
+  background: #331e29;
 }
 
 .boton-volver {
@@ -44,14 +44,16 @@ a { color: #1c1c1f; }
   width: 42px;
   height: 42px;
   padding: 0;
-  border: 1px solid #e5e5e5;
+  border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #141414;
+  background: #ffffff;
+  color: #331e29;
   text-decoration: none;
+  box-shadow: 0 8px 20px rgba(34, 18, 27, 0.28);
+  transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease;
 }
 
-.boton-volver:hover { background: #efefef; transform: translateX(-3px); }
+.boton-volver:hover { background: #f79433; color: #22121b; transform: translateX(-3px); }
 
 .icono-usuario {
   display: grid;
