@@ -858,6 +858,96 @@ export default function ZonasRiesgoPage() {
           );
         })()}
 
+        {puedeVerInspecciones && vistaActiva === "historial-inspecciones" && (() => {
+          const listaInsp = todasInspecciones.filter(
+            (i) =>
+              (filtroZonaInsp === "TODAS" || String(i.id_zona) === filtroZonaInsp) &&
+              (filtroNivelInsp === "TODOS" || i.nivel_riesgo_observado === filtroNivelInsp)
+          );
+          return (
+            <section className="zr-panel">
+              <div className="zr-clima-header">
+                <div>
+                  <h2>Historial de inspecciones ({listaInsp.length})</h2>
+                  <p className="zr-ayuda-gps">Registro completo de inspecciones en campo realizadas por los bomberos.</p>
+                </div>
+                <button type="button" className="zr-boton zr-secundario" onClick={cargarHistorialInspecciones}>Actualizar historial</button>
+              </div>
+              <div className="zr-filtros-barra">
+                <label className="zr-filtro-depto">
+                  <span>Zona</span>
+                  <select value={filtroZonaInsp} onChange={(e) => setFiltroZonaInsp(e.target.value)}>
+                    <option value="TODAS">Todas las zonas</option>
+                    {zonas.map((z) => <option key={z.id_zona} value={String(z.id_zona)}>{z.nombre}</option>)}
+                  </select>
+                </label>
+                <label className="zr-filtro-depto">
+                  <span>Nivel observado</span>
+                  <select value={filtroNivelInsp} onChange={(e) => setFiltroNivelInsp(e.target.value)}>
+                    <option value="TODOS">Todos</option>
+                    {["BAJO", "MEDIO", "ALTO", "EXTREMO"].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+              </div>
+              {!listaInsp.length ? (
+                <p>No hay inspecciones registradas con esos filtros.</p>
+              ) : (
+                <div className="zr-tabla-contenedor">
+                  <table className="zr-tabla">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Zona</th>
+                        <th>Inspector</th>
+                        <th>Nivel observado</th>
+                        <th>Observaciones y recomendaciones</th>
+                        <th>Material combustible y acceso</th>
+                        <th>Evidencias</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {listaInsp.map((i) => (
+                        <tr key={i.id_inspeccion}>
+                          <td>{i.fecha_inspeccion ? new Date(i.fecha_inspeccion).toLocaleString("es-BO") : "—"}</td>
+                          <td>
+                            <strong>{i.zona_nombre}</strong>
+                            {i.zona_ubicacion && <><br /><small>{i.zona_ubicacion}</small></>}
+                          </td>
+                          <td>{i.inspector_nombre || `Inspector #${i.id_inspector}`}</td>
+                          <td>
+                            <span className={`zr-riesgo-pill zr-riesgo-${(i.nivel_riesgo_observado || "medio").toLowerCase()}`}>
+                              {i.nivel_riesgo_observado}
+                            </span>
+                          </td>
+                          <td>
+                            {i.observaciones}
+                            {i.recomendaciones && <><br /><small><strong>Rec.:</strong> {i.recomendaciones}</small></>}
+                          </td>
+                          <td>
+                            {i.material_combustible?.length ? i.material_combustible.join(", ") : "—"}
+                            {i.accesibilidad && <><br /><small>Acceso: {i.accesibilidad}</small></>}
+                          </td>
+                          <td>
+                            {i.fotos?.length ? (
+                              <div className="zr-fotos-preview">
+                                {i.fotos.map((src, idx) => (
+                                  <a key={idx} href={src} target="_blank" rel="noreferrer">
+                                    <img src={src} alt={`Evidencia ${idx + 1}`} className="zr-foto-thumb" />
+                                  </a>
+                                ))}
+                              </div>
+                            ) : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
         {esBombero && vistaActiva === "inspeccion" && <section className="zr-panel">
           <h2>Registrar inspección</h2>
           <div className="zr-form-grid">
