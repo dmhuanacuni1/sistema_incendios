@@ -1,137 +1,86 @@
-# Sistema de Incendios
+# Sistema de incendios
 
-Proyecto académico para la gestión de incendios forestales. Backend **Flask + PostgreSQL**,
-frontend **React**, arquitectura **MVC** y desarrollo por iteraciones.
+Para correr el proyecto hacen falta dos terminales: una para el backend y otra para el frontend. La página abre en `http://127.0.0.1:5173`.
 
-> **Estado actual:** están integrados **Usuarios**, **Recursos y Estaciones**, **Brigadas** y **Zonas de Riesgo**. La revisión de recursos y estaciones agrega baja lógica justificada (temporal/permanente), edición, reasignación por proximidad, mapas, llamadas, incidentes atendidos, reporte de bajas y flujo alerta-brigada-zona, con adaptación móvil. La iteración de zonas incluye consulta, solicitudes ciudadanas, evaluación administrativa, inspecciones, mapa, modificación, cambios de estado e historial. El alcance y la limitación de dibujo del polígono están en `docs/iteraciones/iteracion-4-zonas-riesgo.md`.
+En `main` está el sistema completo. En `iteracion-1-usuarios`, antes de iniciar sesión se ve igual. Después de entrar, solo **Panel principal** y **Usuarios** están completos. Las otras pestañas dicen que pertenecen a otro sprint.
 
-## Estructura
+## 1. Base de datos
 
-```
-sistema_incendios/
-├─ backend/                  # Flask (Modelo + Controlador + contrato de Vista)
-│  ├─ app/
-│  │  ├─ config/             # configuración y conexión a PostgreSQL
-│  │  ├─ models/             # MODELO: entidades y tablas
-│  │  ├─ controllers/        # CONTROLADOR: lógica de cada módulo
-│  │  ├─ views/              # VISTA (backend): serialización y respuestas JSON
-│  │  ├─ routes/             # endpoints / blueprints por módulo
-│  │  ├─ services/           # lógica de negocio reutilizable
-│  │  ├─ middleware/         # autenticación, roles, validaciones
-│  │  └─ utils/              # helpers
-│  ├─ migrations/            # cambios de esquema versionados
-│  ├─ tests/                 # pruebas
-│  ├─ venv/                  # entorno virtual (no se versiona)
-│  ├─ requirements.txt
-│  └─ .env.example
-├─ frontend/                 # React
-│  ├─ public/
-│  └─ src/
-│     ├─ api/                # cliente HTTP y estrategia de refresco
-│     ├─ components/         # common/ y layout/
-│     ├─ pages/              # una carpeta por iteración
-│     ├─ hooks/              # hooks (incluido el de refresco)
-│     ├─ context/            # estado global / sesión
-│     ├─ routes/             # rutas de la aplicación
-│     ├─ services/           # acceso a datos por módulo
-│     ├─ styles/
-│     └─ assets/
-├─ database/
-│  ├─ schema/                # DDL de referencia
-│  ├─ seeds/                 # datos de prueba
-│  └─ backups/
-├─ .env.local                # variables de Neon (NO se sube a git)
-├─ .neon                     # vínculo con el proyecto de Neon
-└─ .gitignore
-```
+El proyecto usa PostgreSQL. El equipo ya tiene una base en Neon, con las tablas y los usuarios de prueba.
 
-## Iteraciones
+Pide la cadena `DATABASE_URL` a quien administra la base y ponla en `backend/.env`, como se indica abajo. No ejecutes `database/schema/01_crear_tablas.sql` sobre esa base: ese archivo borra las tablas.
 
-1. Gestión de usuarios
-2. Gestión de recursos y estaciones
-3. Gestión de brigadas
-4. Gestión de zonas de riesgo
+Si creas una base nueva y vacía:
 
-## Instalación
+1. Crea una base vacía en PostgreSQL o en Neon.
+2. Ejecuta `database/schema/01_crear_tablas.sql`.
+3. Ejecuta `database/seeds/01_datos_iniciales.sql`.
+4. Copia la cadena de conexión a `backend/.env`.
 
-No hay dependencias nuevas para esta iteración: la compresión de fotos usa el `canvas` del
-navegador y el endpoint de imágenes usa lo que ya traen Flask y SQLAlchemy.
+## 2. Backend
 
-```bash
-# Backend
+En una terminal, desde la carpeta del proyecto:
+
+```powershell
 cd backend
 python -m venv venv
-.\venv\Scripts\activate        # Windows
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env           # completar DATABASE_URL y SECRET_KEY
-python -m flask run --host 127.0.0.1 --port 5000
+```
 
-# Frontend (en otra terminal)
+Crea el archivo `backend/.env` y pega esto. Cambia `DATABASE_URL` por la cadena real y `SECRET_KEY` por cualquier texto largo:
+
+```text
+DATABASE_URL=postgresql://usuario:clave@host/neondb?sslmode=require
+SECRET_KEY=cambia-esta-clave
+JWT_ACCESS_MINUTES=30
+JWT_REFRESH_DAYS=7
+JWT_RESET_MINUTES=60
+FRONTEND_URL=http://127.0.0.1:5173
+```
+
+Arranca el servidor:
+
+```powershell
+flask run
+```
+
+## 3. Correo para recuperar la contraseña
+
+Crea el archivo `backend/correo.env`. No se sube a git. Pega exactamente esto:
+
+```text
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=canchasrecuperar@gmail.com
+SMTP_PASSWORD=wwiy vadd ousl dmwd
+SMTP_FROM=canchasrecuperar@gmail.com
+SMTP_USE_TLS=true
+SMTP_USE_SSL=false
+```
+
+Si el servidor ya estaba encendido, vuelve a pedir el enlace desde la pantalla «Olvidé mi contraseña». El enlace llega al correo guardado en la cuenta.
+
+## 4. Frontend
+
+En otra terminal, desde la carpeta del proyecto:
+
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-## Credenciales de prueba
+Abre `http://127.0.0.1:5173`.
 
-La aplicación queda disponible en `http://127.0.0.1:5173`. Usa estas cuentas de demostración:
+## 5. Cuentas de prueba
 
-| Rol | Usuario | Contraseña | Acceso |
+Se puede entrar con el usuario o con el correo. Estas cuentas ya cumplen para revisar cada rol. Una contraseña nueva, al crear o cambiar una cuenta, debe tener al menos 8 caracteres, una mayúscula, un número y un signo.
+
+| Rol | Usuario | Correo | Contraseña |
 | --- | --- | --- | --- |
-| Administrador | `admin` | `admin123` | Usuarios + Recursos y Estaciones (incluye altas) |
-| Operador | `operador1` | `operador123` | Solo Recursos y Estaciones |
-| Bombero | `bombero_jorge` | `bombero123` | Solo Recursos y Estaciones, sin botón de nueva estación |
-| Ciudadano | `ciudadano_ana` | `ciudadano123` | Acceso de ciudadano |
-
-> Son cuentas de prueba del entorno académico; no las reutilices en producción.
-
-La columna `foto_url` de `estaciones` ya existe en Neon; el cambio aditivo está versionado en
-`backend/migrations/002_agregar_foto_estaciones.sql`. Las fotos se guardan como data URL WebP en
-la base de datos y se sirven por `GET /api/estaciones/<id>/foto` con autenticación. Los listados
-solo devuelven `tiene_foto` para no leer el blob en cada consulta.
-
-Para agregar las tablas y columnas requeridas por Zonas de Riesgo, ejecutar
-`backend/migrations/005_zonas_riesgo.sql` en la base del proyecto. Es seguro volver a ejecutarla
-si una ejecución anterior se detuvo por un error.
-
-El módulo de Alertas y Notificaciones usa `backend/migrations/006_alertas_notificaciones.sql`:
-crea `tipos_alerta`, `alertas` y `alerta_destinatarios`, carga las tres plantillas de mensaje y
-también se puede volver a ejecutar sin borrar datos.
-
-El módulo de Estadísticas e Informes usa `backend/migrations/007_estadisticas_informes.sql`:
-garantiza `reportes`, `archivos_reportes`, `contenido_reportes` y el índice de fecha de generación
-sin eliminar datos. Es aditiva y re-ejecutable.
-
-La revisión de Recursos y Estaciones usa `backend/migrations/009_recursos_estaciones_detalle.sql`:
-agrega tres teléfonos, responsables, operador/bombero, coordenadas, sector, descripción, unidad de
-medida, baja lógica con justificativo/tipo/fechas, histórico, llamadas y los vínculos
-alerta-brigada-zona y estación-incidente. Es aditiva y re-ejecutable. **No ejecutar
-`database/schema/01_crear_tablas.sql` sobre una base existente.** El backend detecta qué columnas
-existen: si 009 todavía no está aplicada, los listados y las altas siguen funcionando y las
-funciones nuevas devuelven un error 503 explicando la migración requerida.
-
-La base del entorno de prueba se trasladó al proyecto Neon indicado por el usuario y allí se
-aplicaron las migraciones 002-009. `backend/.env` apunta a ese proyecto; ese archivo está ignorado
-por Git y nunca debe subirse a un repositorio público. Después de cada cambio de frontend, usar
-`Ctrl+Shift+R` para evitar caché del navegador.
-
-## Ramas e iteraciones
-
-`main` ya incluye la iteración 1 (usuarios, vía PR #1) y la iteración 2
-(`iteracion-2-recursos-estaciones`, integrada como *fast-forward* desde `e567a18`). La rama cruda
-`iteracion-1-usuarios` no se vuelve a fusionar: su contenido ya está en `main`.
-
-Las ramas `iteracion-3-brigadas`, `iteracion-4-zonas-riesgo`, `iteracion-5-incidentes`,
-`iteracion-6-alertas-notificaciones` e `iteracion-7-estadisticas-informes` siguen en el commit base
-`f8026c0`, anterior a esos cambios. Cada persona dueña de una iteración debe actualizar su rama
-antes de trabajar:
-
-```bash
-git fetch origin
-git switch iteracion-X
-git merge origin/main
-git push origin iteracion-X
-```
-
-Justo antes de abrir el PR a `main`, repetir `git fetch origin` y `git merge origin/main` para
-recoger lo que hayan hecho los demás. No usar `git push -f`.
+| Administrador | `admin` | `admin@example.com` | `admin123` |
+| Operador | `operador1` | `operador1@example.com` | `operador123` |
+| Bombero | `bombero_jorge` | `jorge@example.com` | `bombero123` |
+| Bombero | `bombero_mario` | `mario@example.com` | `bombero123` |
+| Ciudadano | `ciudadano_ana` | `ana@example.com` | `ciudadano123` |
