@@ -6,9 +6,7 @@ En `main` está el sistema completo. En `iteracion-1-usuarios`, antes de iniciar
 
 ## 1. Base de datos
 
-El proyecto usa PostgreSQL. El equipo ya tiene una base en Neon, con las tablas y los usuarios de prueba.
-
-Pide la cadena `DATABASE_URL` a quien administra la base y ponla en `backend/.env`, como se indica abajo. No ejecutes `database/schema/01_crear_tablas.sql` sobre esa base: ese archivo borra las tablas.
+El proyecto usa PostgreSQL. La base de Neon ya existe, con las tablas y los usuarios de prueba. La conexión va en `backend/.env`, en el bloque de abajo. No ejecutes `database/schema/01_crear_tablas.sql` sobre esa base: ese archivo borra las tablas.
 
 Si creas una base nueva y vacía:
 
@@ -28,11 +26,11 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-Crea el archivo `backend/.env` y pega esto. Cambia `DATABASE_URL` por la cadena real y `SECRET_KEY` por cualquier texto largo:
+Crea el archivo `backend/.env` y pega esto:
 
 ```text
-DATABASE_URL=postgresql://usuario:clave@host/neondb?sslmode=require
-SECRET_KEY=cambia-esta-clave
+DATABASE_URL=postgresql://neondb_owner:npg_pxW0wNKIk5Vo@ep-crimson-sun-b6m0a8d3-pooler.c-2.sa-east-1.aws.neon.tech/neondb?channel_binding=require&sslmode=require
+SECRET_KEY=IV1u3ZOW-G9AIPl9B6tlyDnx0lTJhnWmWutYMq6pes8
 JWT_ACCESS_MINUTES=30
 JWT_REFRESH_DAYS=7
 JWT_RESET_MINUTES=60
