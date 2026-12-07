@@ -142,7 +142,12 @@ def _registrar_historial_baja(registro, categoria, datos, id_persona=None, motiv
 
 
 def crear_unidad_recurso(data, administrador):
-    """CU-02: registrar una unidad o un recurso, con o sin estación asignada."""
+    """CU-02: registrar una unidad o un recurso, con o sin estación asignada.
+
+    Los equipos y herramientas se registran por cantidad: se crea un objeto por
+    unidad, cada uno con su código automático. Los insumos se guardan como un
+    lote con su propio código. El resultado siempre es la lista de registros.
+    """
     if not isinstance(data, dict):
         raise ErrorModulo("Los datos del registro no son válidos")
 
@@ -152,6 +157,7 @@ def crear_unidad_recurso(data, administrador):
 
     estacion = _estacion_activa_desde(data, obligatoria=False)
     id_administrador = administrador.persona.id_persona
+    motivo = _texto_opcional(data, "motivo", "Motivo", 500)
     extras = {
         "descripcion": _texto_opcional(data, "descripcion", "Descripción", 500),
         "unidad_medida": _texto_opcional(data, "unidad_medida", "Unidad de medida", 30),
@@ -163,56 +169,82 @@ def crear_unidad_recurso(data, administrador):
             raise ErrorModulo("Código: ya existe una unidad con ese código", "codigo")
         tipo = texto(data, "tipo", "Tipo", 50)
         capacidad = _positivo(data.get("capacidad"), "capacidad", "Capacidad")
-        registro = Unidad(
-            codigo=codigo,
-            tipo=tipo,
-            capacidad=_capacidad_como_texto(capacidad),
-            estado="DISPONIBLE",
-            motivo_estado=None,
-            id_estacion=None,
-            id_administrador=id_administrador,
-        )
+        registros = [
+            Unidad(
+                codigo=codigo,
+                tipo=tipo,
+                capacidad=_capacidad_como_texto(capacidad),
+                estado="DISPONIBLE",
+                motivo_estado=None,
+                id_estacion=None,
+                id_administrador=id_administrador,
+            )
+        ]
     else:
-        cantidad = _positivo(data.get("cantidad"), "cantidad", "Cantidad", entero=True)
-        registro = Recurso(
-            nombre="",
-            tipo_recurso="equipo",
-            cantidad=cantidad,
-            estado="DISPONIBLE",
-            motivo_estado=None,
-            id_estacion=None,
-            id_administrador=id_administrador,
+        cantidad = _positivo(
+            data.get("cantidad", 1), "cantidad", "Cantidad", entero=True
         )
-        db.session.add(registro)
-        db.session.flush()
-        inventario_service.aplicar_identidad_recurso(registro, data, creando=True)
-        if registro.tipo_recurso != "insumo" and cantidad != 1:
+        catalogo = inventario_service.resolver_catalogo(
+            data, data.get("tipo_recurso") or "equipo"
+        )
+        tipo_recurso = catalogo.tipo_recurso
+        if tipo_recurso not in TIPOS_RECURSO:
             raise ErrorModulo(
-                "Cantidad: los equipos y herramientas se registran de uno en uno; "
-                "usa insumo para registrar un lote",
-                "cantidad",
+                "Tipo de recurso: elige equipo, herramienta o insumo", "tipo_recurso"
             )
 
-    db.session.add(registro)
-    db.session.flush()
-    esquema_compat.escribir_extras(registro, extras)
-    for campo, valor in extras.items():
-        setattr(registro, campo, valor)
+        # Insumo: un lote con la cantidad indicada. Equipo/herramienta: un objeto
+        # individual por unidad, cada uno con su propio código automático.
+        if tipo_recurso == "insumo":
+            objetos = 1
+            cantidad_objeto = cantidad
+        else:
+            objetos = cantidad
+            cantidad_objeto = 1
 
-    if estacion is not None:
-        inventario_service.registrar_asignacion_inicial(
-            registro,
-            categoria,
-            estacion.id_estacion,
-            usuario=administrador,
-            motivo=_texto_opcional(data, "motivo", "Motivo", 500),
-        )
+        registros = []
+        for _ in range(objetos):
+            codigo = data.get("codigo")
+            if objetos > 1 or codigo in (None, ""):
+                codigo = inventario_service.generar_codigo(tipo_recurso)
+            codigo = inventario_service.normalizar_codigo(codigo, "codigo")
+            registro = Recurso(
+                codigo=codigo,
+                id_catalogo=catalogo.id_catalogo,
+                nombre=catalogo.nombre_canonico,
+                tipo_recurso=tipo_recurso,
+                cantidad=cantidad_objeto,
+                estado="DISPONIBLE",
+                motivo_estado=None,
+                id_estacion=None,
+                id_administrador=id_administrador,
+            )
+            db.session.add(registro)
+            # El flush permite que el siguiente código automático no colisione.
+            db.session.flush()
+            registros.append(registro)
+
+    for registro in registros:
+        db.session.add(registro)
+        db.session.flush()
+        esquema_compat.escribir_extras(registro, extras)
+        for campo, valor in extras.items():
+            setattr(registro, campo, valor)
+
+        if estacion is not None:
+            inventario_service.registrar_asignacion_inicial(
+                registro,
+                categoria,
+                estacion.id_estacion,
+                usuario=administrador,
+                motivo=motivo,
+            )
     try:
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
         raise ErrorModulo("No se pudo guardar el registro. Intenta de nuevo", codigo=500)
-    return _serializar(registro, categoria.lower(), estacion)
+    return [_serializar(registro, categoria.lower(), estacion) for registro in registros]
 
 
 def editar_unidad_recurso(tipo, id_registro, data, usuario=None):

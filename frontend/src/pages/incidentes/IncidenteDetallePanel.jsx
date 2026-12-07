@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   claseEstadoBrigada,
   estadoAsignacion,
@@ -672,7 +672,6 @@ export function IncidenteDetallePanel({
     setCostoEstimadoInf(String(Number(sumaCosto.toFixed(2))));
     setDescDanoInf(detalles.join(' | '));
   }
-
   function iniciarEdicionInformeFinal() {
     if (!informeFinal) return;
     setAcciones(informeFinal.acciones || '');

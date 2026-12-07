@@ -22,6 +22,13 @@ def catalogo():
     return recursos_controller.ctrlCatalogo()
 
 
+@recursos_bp.get("/inventario")
+@rol_requerido(*LECTORES)
+def inventario():
+    """Recursos agrupados con las estaciones donde están asignados."""
+    return recursos_controller.ctrlInventarioPorRecurso()
+
+
 @recursos_bp.post("/")
 @rol_requerido("ADMINISTRADOR")
 def registrar():

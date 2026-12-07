@@ -32,6 +32,12 @@ const SUBMENU_RECURSOS = [
   },
   { id: "consulta", label: "Consulta", icono: "historial", ruta: "/recursos/consultar" },
   {
+    id: "inventario",
+    label: "Inventario por recurso",
+    icono: "capas",
+    ruta: "/recursos/inventario",
+  },
+  {
     id: "atencion",
     label: "Atención por estación",
     icono: "incidente",
@@ -64,9 +70,11 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
       : "bajas"
     : pathname.startsWith("/recursos/unidades/nueva")
       ? "alta"
-      : pathname.startsWith("/recursos/consultar")
-        ? "consulta"
-        : "estaciones";
+      : pathname.startsWith("/recursos/inventario")
+        ? "inventario"
+        : pathname.startsWith("/recursos/consultar")
+          ? "consulta"
+          : "estaciones";
   const enBrigadas = pathname.startsWith("/brigadas");
   const enZonas = pathname.startsWith("/zonas-riesgo");
   const enIncidentes =
@@ -332,18 +340,26 @@ export default function VigiaSidebar({ usuario, pathname, onSalir }) {
                 )}
               </li>
             )}
-            {(rol === "ADMINISTRADOR" || rol === "OPERADOR") && (
+            {(rol === "ADMINISTRADOR" || rol === "OPERADOR" || rol === "BOMBERO") && (
               <li>
                 <Link
                   to="/alertas"
                   className={`vg-nav-enlace${enAlertas ? " activo" : ""}`}
                   onClick={() => setSidebarAbierto(false)}
-                  title={colapsado ? "Alertas y Notificaciones" : undefined}
+                  title={
+                    colapsado
+                      ? rol === "BOMBERO"
+                        ? "Mis Alertas / Asignaciones"
+                        : "Alertas y Notificaciones"
+                      : undefined
+                  }
                   aria-current={enAlertas ? "page" : undefined}
                 >
                   <span className="vg-nav-numero">5</span>
                   <Icono nombre="historial" tamano={18} />
-                  <span className="vg-nav-texto">Alertas y Notificaciones</span>
+                  <span className="vg-nav-texto">
+                    {rol === "BOMBERO" ? "Mis Alertas / Asignaciones" : "Alertas y Notificaciones"}
+                  </span>
                 </Link>
               </li>
             )}
