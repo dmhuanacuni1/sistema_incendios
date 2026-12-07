@@ -183,11 +183,11 @@ export function CiudadanoPortal({
     try {
       const gps = await getBrowserGps();
       coords = { lat: gps.lat, lng: gps.lng };
-      const bajaPrecision = gps.accuracy > 300;
-      setGpsFallback(bajaPrecision);
+      const bajaPrecision = gps.accuracy > 1000;
+      setGpsFallback(false);
       setGpsNotice(
         bajaPrecision
-          ? `Ubicación estimada por red/Wi-Fi (±${gps.accuracy} m). Si no coincide, corrígela con "Otra ubicación" en el mapa.`
+          ? `Ubicación aproximada detectada por red (±${gps.accuracy} m). Verifica si corresponde al lugar del incendio o usa "Otra ubicación" en el mapa.`
           : ''
       );
       onGpsCaptured?.(coords);
@@ -516,6 +516,11 @@ export function CiudadanoPortal({
           {gpsFallback && !esDescartado && (
             <div className="alert-warn citizen-inline-warn">
               No pudimos obtener tu ubicación exacta. Describe la referencia del lugar en el Paso 3 o inicia un nuevo reporte marcando el punto en el mapa.
+            </div>
+          )}
+          {!gpsFallback && gpsNotice && !esDescartado && (
+            <div className="alert-warn citizen-inline-warn">
+              {gpsNotice}
             </div>
           )}
 
