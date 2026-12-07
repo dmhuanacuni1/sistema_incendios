@@ -1,3 +1,4 @@
+# Sprint 1 Usuarios - Grupo12  
 # Sistema de Incendios
 
 Proyecto académico para la gestión de incendios forestales. Backend **Flask + PostgreSQL**,
