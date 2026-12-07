@@ -1,23 +1,64 @@
-# Sistema de incendios
+# Sistema de Incendios
 
-Para correr el proyecto hacen falta dos terminales: una para el backend y otra para el frontend. La página abre en `http://127.0.0.1:5173`.
+Proyecto académico para la gestión de incendios forestales. Backend **Flask + PostgreSQL**,
+frontend **React**, arquitectura **MVC** y desarrollo por iteraciones.
 
-En `main` está el sistema completo. En `iteracion-1-usuarios`, antes de iniciar sesión se ve igual. Después de entrar, solo **Panel principal** y **Usuarios** están completos. Las otras pestañas dicen que pertenecen a otro sprint.
+> **Estado actual:** están integrados **Usuarios**, **Recursos y Estaciones**, **Brigadas** y **Zonas de Riesgo**. La revisión de recursos y estaciones agrega baja lógica justificada (temporal/permanente), edición, reasignación por proximidad, mapas, llamadas, incidentes atendidos, reporte de bajas y flujo alerta-brigada-zona, con adaptación móvil. La iteración de zonas incluye consulta, solicitudes ciudadanas, evaluación administrativa, inspecciones, mapa, modificación, cambios de estado e historial. El alcance y la limitación de dibujo del polígono están en `docs/iteraciones/iteracion-4-zonas-riesgo.md`.
 
-## 1. Base de datos
+## Estructura
 
-El proyecto usa PostgreSQL. La base de Neon ya existe, con las tablas y los usuarios de prueba. La conexión va en `backend/.env`, en el bloque de abajo. No ejecutes `database/schema/01_crear_tablas.sql` sobre esa base: ese archivo borra las tablas.
+```
+sistema_incendios/
+├─ backend/                  # Flask (Modelo + Controlador + contrato de Vista)
+│  ├─ app/
+│  │  ├─ config/             # configuración y conexión a PostgreSQL
+│  │  ├─ models/             # MODELO: entidades y tablas
+│  │  ├─ controllers/        # CONTROLADOR: lógica de cada módulo
+│  │  ├─ views/              # VISTA (backend): serialización y respuestas JSON
+│  │  ├─ routes/             # endpoints / blueprints por módulo
+│  │  ├─ services/           # lógica de negocio reutilizable
+│  │  ├─ middleware/         # autenticación, roles, validaciones
+│  │  └─ utils/              # helpers
+│  ├─ migrations/            # cambios de esquema versionados
+│  ├─ tests/                 # pruebas
+│  ├─ venv/                  # entorno virtual (no se versiona)
+│  ├─ requirements.txt
+│  └─ .env.example
+├─ frontend/                 # React
+│  ├─ public/
+│  └─ src/
+│     ├─ api/                # cliente HTTP y estrategia de refresco
+│     ├─ components/         # common/ y layout/
+│     ├─ pages/              # una carpeta por iteración
+│     ├─ hooks/              # hooks (incluido el de refresco)
+│     ├─ context/            # estado global / sesión
+│     ├─ routes/             # rutas de la aplicación
+│     ├─ services/           # acceso a datos por módulo
+│     ├─ styles/
+│     └─ assets/
+├─ database/
+│  ├─ schema/                # DDL de referencia
+│  ├─ seeds/                 # datos de prueba
+│  └─ backups/
+├─ .env.local                # variables de Neon (NO se sube a git)
+├─ .neon                     # vínculo con el proyecto de Neon
+└─ .gitignore
+```
 
-Si creas una base nueva y vacía:
+## Iteraciones
 
-1. Crea una base vacía en PostgreSQL o en Neon.
-2. Ejecuta `database/schema/01_crear_tablas.sql`.
-3. Ejecuta `database/seeds/01_datos_iniciales.sql`.
-4. Copia la cadena de conexión a `backend/.env`.
+1. Gestión de usuarios
+2. Gestión de recursos y estaciones
+3. Gestión de brigadas
+4. Gestión de zonas de riesgo
 
-## 2. Backend
+## Instalación
 
-En una terminal, desde la carpeta del proyecto:
+Hacen falta Python 3 y Node.js. No hace falta instalar PostgreSQL: la base ya está en Neon y los datos de la página se leen con el archivo `backend/.env`. Abre dos terminales en la carpeta del proyecto, la que contiene `backend` y `frontend`.
+
+### Backend
+
+En la primera terminal:
 
 ```powershell
 cd backend
@@ -26,7 +67,13 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-Crea el archivo `backend/.env` y pega esto:
+Si PowerShell bloquea la activación, usa esto en lugar de activar y de `pip`:
+
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Crea el archivo `backend/.env` y pega exactamente esto:
 
 ```text
 DATABASE_URL=postgresql://neondb_owner:npg_pxW0wNKIk5Vo@ep-crimson-sun-b6m0a8d3-pooler.c-2.sa-east-1.aws.neon.tech/neondb?channel_binding=require&sslmode=require
@@ -37,15 +84,7 @@ JWT_RESET_MINUTES=60
 FRONTEND_URL=http://127.0.0.1:5173
 ```
 
-Arranca el servidor:
-
-```powershell
-flask run
-```
-
-## 3. Correo para recuperar la contraseña
-
-Crea el archivo `backend/correo.env`. No se sube a git. Pega exactamente esto:
+Crea el archivo `backend/correo.env` y pega exactamente esto:
 
 ```text
 SMTP_HOST=smtp.gmail.com
@@ -57,11 +96,23 @@ SMTP_USE_TLS=true
 SMTP_USE_SSL=false
 ```
 
-Si el servidor ya estaba encendido, vuelve a pedir el enlace desde la pantalla «Olvidé mi contraseña». El enlace llega al correo guardado en la cuenta.
+Arranca el servidor y deja esta terminal abierta:
 
-## 4. Frontend
+```powershell
+flask run
+```
 
-En otra terminal, desde la carpeta del proyecto:
+Si no activaste el entorno, arráncalo así:
+
+```powershell
+.\venv\Scripts\python.exe -m flask run
+```
+
+Tiene que aparecer `Running on http://127.0.0.1:5000`.
+
+### Frontend
+
+En la segunda terminal, desde la carpeta del proyecto:
 
 ```powershell
 cd frontend
@@ -71,9 +122,9 @@ npm run dev
 
 Abre `http://127.0.0.1:5173`.
 
-## 5. Cuentas de prueba
+## Credenciales
 
-Se puede entrar con el usuario o con el correo. Estas cuentas ya cumplen para revisar cada rol. Una contraseña nueva, al crear o cambiar una cuenta, debe tener al menos 8 caracteres, una mayúscula, un número y un signo.
+Se puede entrar con el usuario o con el correo.
 
 | Rol | Usuario | Correo | Contraseña |
 | --- | --- | --- | --- |
