@@ -58,10 +58,12 @@ export default function FrmRegEstacion() {
   }, []);
 
   function cambiar(event) {
-    if (["latitud", "longitud", "direccion"].includes(event.target.name)) {
+    const { name, value } = event.target;
+    if (["latitud", "longitud", "direccion"].includes(name)) {
       setDireccionDetectada(null);
     }
-    setForm((actual) => ({ ...actual, [event.target.name]: event.target.value }));
+    const valor = typeof value === "string" ? value.toUpperCase() : value;
+    setForm((actual) => ({ ...actual, [name]: valor }));
   }
 
   function alternarBrigada(idBrigada) {
@@ -134,6 +136,13 @@ export default function FrmRegEstacion() {
     return usuarios.filter((usuario) => usuario.rol === rol);
   }
 
+  const operadorSeleccionado = perfil("OPERADOR").find(
+    (item) => String(item.persona?.id_persona) === String(form.id_operador)
+  );
+  const nombreResponsable = operadorSeleccionado
+    ? `${operadorSeleccionado.persona?.nombres || ""} ${operadorSeleccionado.persona?.apellidos || ""}`.trim()
+    : "";
+
   async function registrar(event) {
     event.preventDefault();
     setError("");
@@ -143,7 +152,10 @@ export default function FrmRegEstacion() {
       if (!form.latitud || !form.longitud) {
         throw new Error("Marca la ubicación exacta de la estación en el mapa.");
       }
-      const respuesta = await estacionesService.crear(form);
+      const respuesta = await estacionesService.crear({
+        ...form,
+        responsable: nombreResponsable || "",
+      });
       const idEstacion = respuesta.estacion?.id_estacion;
       if (idsBrigadas.length > 0 && idEstacion) {
         await estacionesService.asignarBrigadas(idEstacion, idsBrigadas);
@@ -172,9 +184,10 @@ export default function FrmRegEstacion() {
       <section className="cuenta-tarjeta cuenta-tarjeta-ancha">
         <h1>Registrar estación</h1>
         <p className="bajada">
-          El nombre no se puede repetir. Registra hasta tres teléfonos, quién está a cargo,
-          la ubicación exacta en el mapa (calle/avenida, zona, ciudad y departamento) y las
-          brigadas disponibles de la estación. El operador elegirá cuál despachar a un incidente.
+          El nombre no se puede repetir. Registra al menos 2 teléfonos (7 a 8 dígitos cada uno),
+          la ubicación exacta en el mapa (calle/avenida, zona, ciudad y departamento) y las brigadas
+          disponibles de la estación. El responsable de la estación es el operador asignado (se completa
+          automáticamente al elegirlo). Los datos de texto se guardan en mayúsculas.
         </p>
         {error && <p className="aviso">{error}</p>}
         {mensaje && <p className="ok">{mensaje}</p>}
@@ -220,14 +233,17 @@ export default function FrmRegEstacion() {
               maxLength={100}
               required
             />
-            <Campo
-              id="est-responsable"
-              name="responsable"
-              etiqueta="Responsable de la estación"
-              value={form.responsable}
-              onChange={cambiar}
-              maxLength={100}
-            />
+            <label className="campo" htmlFor="est-responsable">
+              <span>Responsable (operador asignado)</span>
+              <input
+                id="est-responsable"
+                type="text"
+                value={nombreResponsable || "Selecciona un operador para asignar responsable"}
+                readOnly
+                disabled
+              />
+              <small>El responsable es el operador de la estación (no el administrador).</small>
+            </label>
           </div>
           <Campo
             id="est-direccion"
@@ -242,7 +258,7 @@ export default function FrmRegEstacion() {
             <Campo
               id="est-telefono"
               name="telefono"
-              etiqueta="Teléfono 1"
+              etiqueta="Teléfono 1 *"
               value={form.telefono}
               onChange={cambiar}
               maxLength={20}
@@ -252,20 +268,24 @@ export default function FrmRegEstacion() {
             <Campo
               id="est-telefono2"
               name="telefono2"
-              etiqueta="Teléfono 2"
+              etiqueta="Teléfono 2 *"
               value={form.telefono2}
               onChange={cambiar}
               maxLength={20}
+              placeholder="Ej. 71234567"
+              required
             />
             <Campo
               id="est-telefono3"
               name="telefono3"
-              etiqueta="Teléfono 3"
+              etiqueta="Teléfono 3 (opcional)"
               value={form.telefono3}
               onChange={cambiar}
               maxLength={20}
+              placeholder="Opcional"
             />
           </div>
+          <small className="muted">Cada teléfono debe tener entre 7 y 8 dígitos numéricos.</small>
 
           <div className="rejilla">
             <Campo

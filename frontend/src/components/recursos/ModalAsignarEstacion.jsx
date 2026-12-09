@@ -72,7 +72,7 @@ export default function ModalAsignarEstacion({
               <textarea
                 id="asignar-motivo"
                 value={motivo}
-                onChange={(evento) => setMotivo(evento.target.value)}
+                onChange={(evento) => setMotivo(evento.target.value.toUpperCase())}
                 rows={3}
                 maxLength={500}
                 required

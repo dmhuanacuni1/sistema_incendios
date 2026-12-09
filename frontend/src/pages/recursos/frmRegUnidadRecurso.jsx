@@ -71,9 +71,13 @@ export default function FrmRegUnidadRecurso() {
   }
 
   function elegirCategoria(event) {
-    setCategoria(event.target.value);
+    const siguienteCategoria = event.target.value;
+    setCategoria(siguienteCategoria);
     setError("");
     setMensaje("");
+    if (siguienteCategoria === "RECURSO") {
+      setForm((actual) => ({ ...actual, unidad_medida: "" }));
+    }
   }
 
   const catalogoElegido = catalogo.find(
@@ -299,15 +303,17 @@ export default function FrmRegUnidadRecurso() {
           </label>
 
           <div className="rejilla">
-            <Campo
-              id="reg-unidad-medida"
-              name="unidad_medida"
-              etiqueta="Unidad de medida"
-              value={form.unidad_medida}
-              onChange={cambiar}
-              maxLength={30}
-              placeholder="Ej. litros, kg, unidades, personas"
-            />
+            {categoria === "UNIDAD" && (
+              <Campo
+                id="reg-unidad-medida"
+                name="unidad_medida"
+                etiqueta="Unidad de medida"
+                value={form.unidad_medida}
+                onChange={cambiar}
+                maxLength={30}
+                placeholder="Ej. litros, personas, m³"
+              />
+            )}
             <label className="campo" htmlFor="reg-descripcion">
               <span>Descripción</span>
               <textarea

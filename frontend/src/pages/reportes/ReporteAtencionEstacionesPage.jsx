@@ -67,7 +67,8 @@ export default function ReporteAtencionEstacionesPage() {
   }, []);
 
   function cambiar(evento) {
-    setFiltros((actual) => ({ ...actual, [evento.target.name]: evento.target.value }));
+    const { name, value } = evento.target;
+    setFiltros((actual) => ({ ...actual, [name]: typeof value === "string" ? value.toUpperCase() : value }));
   }
 
   async function descargar(formato) {

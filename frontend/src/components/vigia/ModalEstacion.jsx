@@ -208,10 +208,23 @@ export default function ModalEstacion() {
   ];
 
   function cambiarCampo(evento) {
-    if (["latitud", "longitud", "direccion"].includes(evento.target.name)) {
+    const { name, value } = evento.target;
+    if (["latitud", "longitud", "direccion"].includes(name)) {
       setDireccionDetectada(null);
     }
-    setForm((actual) => ({ ...actual, [evento.target.name]: evento.target.value }));
+    const valor = typeof value === "string" ? value.toUpperCase() : value;
+    setForm((actual) => {
+      const siguiente = { ...actual, [name]: valor };
+      if (name === "id_operador") {
+        const operador = perfil("OPERADOR").find(
+          (item) => String(item.persona?.id_persona) === String(value)
+        );
+        siguiente.responsable = operador
+          ? `${operador.persona?.nombres || ""} ${operador.persona?.apellidos || ""}`.trim()
+          : "";
+      }
+      return siguiente;
+    });
   }
 
   async function seleccionarCoordenadas(latitud, longitud) {
@@ -573,7 +586,7 @@ export default function ModalEstacion() {
                         maxLength={500}
                         placeholder="Ej. Cierre temporal por mantenimiento"
                         onChange={(evento) =>
-                          setBaja((actual) => ({ ...actual, justificativo_baja: evento.target.value }))
+                          setBaja((actual) => ({ ...actual, justificativo_baja: evento.target.value.toUpperCase() }))
                         }
                       />
                     </label>
@@ -701,11 +714,23 @@ export default function ModalEstacion() {
 
                 <div className="me-edicion-campos">
                   <Campo id={`me-nombre-${estacion.id_estacion}`} name="nombre" etiqueta="Nombre (único)" value={form.nombre} onChange={cambiarCampo} maxLength={100} required />
-                  <Campo id={`me-responsable-${estacion.id_estacion}`} name="responsable" etiqueta="Responsable" value={form.responsable} onChange={cambiarCampo} maxLength={100} />
+                  <label className="vg-campo" htmlFor={`me-responsable-${estacion.id_estacion}`}>
+                    <span>Responsable (operador asignado)</span>
+                    <input
+                      id={`me-responsable-${estacion.id_estacion}`}
+                      name="responsable"
+                      type="text"
+                      value={form.responsable || "Sin operador asignado"}
+                      readOnly
+                      disabled
+                    />
+                    <small>El responsable es el operador de la estación. Se actualiza al cambiar el operador.</small>
+                  </label>
                   <Campo id={`me-direccion-${estacion.id_estacion}`} name="direccion" etiqueta="Dirección" value={form.direccion} onChange={cambiarCampo} maxLength={255} required />
-                  <Campo id={`me-telefono-${estacion.id_estacion}`} name="telefono" etiqueta="Teléfono 1" value={form.telefono} onChange={cambiarCampo} maxLength={20} required />
-                  <Campo id={`me-telefono2-${estacion.id_estacion}`} name="telefono2" etiqueta="Teléfono 2" value={form.telefono2} onChange={cambiarCampo} maxLength={20} />
-                  <Campo id={`me-telefono3-${estacion.id_estacion}`} name="telefono3" etiqueta="Teléfono 3" value={form.telefono3} onChange={cambiarCampo} maxLength={20} />
+                  <Campo id={`me-telefono-${estacion.id_estacion}`} name="telefono" etiqueta="Teléfono 1 *" value={form.telefono} onChange={cambiarCampo} maxLength={20} required />
+                  <Campo id={`me-telefono2-${estacion.id_estacion}`} name="telefono2" etiqueta="Teléfono 2 *" value={form.telefono2} onChange={cambiarCampo} maxLength={20} required />
+                  <Campo id={`me-telefono3-${estacion.id_estacion}`} name="telefono3" etiqueta="Teléfono 3 (opcional)" value={form.telefono3} onChange={cambiarCampo} maxLength={20} />
+                  <p className="muted">Mínimo 2 teléfonos. Cada uno debe tener entre 7 y 8 dígitos numéricos.</p>
                   <Campo id={`me-latitud-${estacion.id_estacion}`} name="latitud" etiqueta="Latitud" value={form.latitud} onChange={cambiarCampo} placeholder="-17.4200" />
                   <Campo id={`me-longitud-${estacion.id_estacion}`} name="longitud" etiqueta="Longitud" value={form.longitud} onChange={cambiarCampo} placeholder="-66.1500" />
                   <label className="vg-campo">
@@ -964,7 +989,7 @@ export default function ModalEstacion() {
                   value={justificativoReasignacion}
                   maxLength={500}
                   placeholder="Ej. Continuidad del servicio"
-                  onChange={(evento) => setJustificativoReasignacion(evento.target.value)}
+                  onChange={(evento) => setJustificativoReasignacion(evento.target.value.toUpperCase())}
                 />
               </label>
               <div className="me-acciones-admin">
@@ -1022,7 +1047,7 @@ export default function ModalEstacion() {
                 type="text"
                 maxLength={100}
                 value={formLlamada.destinatario}
-                onChange={(evento) => setFormLlamada((actual) => ({ ...actual, destinatario: evento.target.value }))}
+                onChange={(evento) => setFormLlamada((actual) => ({ ...actual, destinatario: evento.target.value.toUpperCase() }))}
                 required
               />
             </label>
@@ -1032,7 +1057,7 @@ export default function ModalEstacion() {
                 type="text"
                 maxLength={255}
                 value={formLlamada.motivo}
-                onChange={(evento) => setFormLlamada((actual) => ({ ...actual, motivo: evento.target.value }))}
+                onChange={(evento) => setFormLlamada((actual) => ({ ...actual, motivo: evento.target.value.toUpperCase() }))}
               />
             </label>
             <label className="vg-campo">
@@ -1109,7 +1134,7 @@ export default function ModalEstacion() {
                   type="text"
                   maxLength={500}
                   value={formAtencion.observaciones}
-                  onChange={(evento) => setFormAtencion((actual) => ({ ...actual, observaciones: evento.target.value }))}
+                  onChange={(evento) => setFormAtencion((actual) => ({ ...actual, observaciones: evento.target.value.toUpperCase() }))}
                 />
               </label>
               <button

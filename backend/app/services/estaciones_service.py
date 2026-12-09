@@ -36,6 +36,8 @@ from app.views.recursos_view import (
 )
 
 TELEFONO_RE = re.compile(r"^[0-9()+\-\s]{7,20}$")
+MIN_DIGITOS_TELEFONO = 7
+MAX_DIGITOS_TELEFONO = 8
 FOTO_RE = re.compile(
     r"^data:image/(?P<tipo>png|jpe?g|webp|gif);base64,(?P<datos>[A-Za-z0-9+/]+={0,2})$",
     re.I,
@@ -70,7 +72,7 @@ def texto(data, campo, etiqueta, maximo, obligatorio=True):
         valor = ""
     if not isinstance(valor, str):
         raise ErrorModulo(f"{etiqueta}: debe ser texto", campo)
-    valor = valor.strip()
+    valor = valor.strip().upper()
     if obligatorio and not valor:
         raise ErrorModulo(f"{etiqueta}: es obligatorio", campo)
     if len(valor) > maximo:
@@ -160,9 +162,10 @@ def _telefono(data, campo="telefono", obligatorio=True):
     valor = texto(data, campo, etiqueta, 20, obligatorio=obligatorio)
     if not valor:
         return None
-    if not TELEFONO_RE.fullmatch(valor) or sum(c.isdigit() for c in valor) < 7:
+    digitos = sum(c.isdigit() for c in valor)
+    if not TELEFONO_RE.fullmatch(valor) or digitos < MIN_DIGITOS_TELEFONO or digitos > MAX_DIGITOS_TELEFONO:
         raise ErrorModulo(
-            f"{etiqueta}: usa de 7 a 20 caracteres entre dígitos, espacios, +, - o paréntesis",
+            f"{etiqueta}: debe tener entre {MIN_DIGITOS_TELEFONO} y {MAX_DIGITOS_TELEFONO} dígitos numéricos (puede incluir espacios, +, - o paréntesis)",
             campo,
         )
     return valor
@@ -206,6 +209,15 @@ def _persona(data, campo, etiqueta):
     if db.session.get(Persona, id_persona) is None:
         raise ErrorModulo(f"{etiqueta}: la persona no existe", campo)
     return id_persona
+
+
+def _nombre_persona(id_persona):
+    if id_persona is None:
+        return None
+    persona = db.session.get(Persona, id_persona)
+    if persona is None:
+        return None
+    return f"{persona.nombres} {persona.apellidos}".strip() or None
 
 
 def _operador_activo_en(estacion):
@@ -471,9 +483,11 @@ def crear_estacion(data, administrador):
     nombre = texto(data, "nombre", "Nombre", 100)
     direccion = texto(data, "direccion", "Dirección", 255)
     telefono = _telefono(data)
-    telefono2 = _telefono(data, "telefono2", obligatorio=False)
+    telefono2 = _telefono(data, "telefono2", obligatorio=True)
     telefono3 = _telefono(data, "telefono3", obligatorio=False)
-    responsable = _texto_opcional(data, "responsable", "Responsable", 100)
+    id_operador = _persona(data, "id_operador", "Operador")
+    id_bombero = _persona(data, "id_bombero", "Bombero")
+    responsable = _nombre_persona(id_operador)
     latitud, longitud = _coordenadas(data)
     if latitud is None or longitud is None:
         raise ErrorModulo(
@@ -503,8 +517,8 @@ def crear_estacion(data, administrador):
             "latitud": latitud,
             "longitud": longitud,
             "sector": sector,
-            "id_operador": _persona(data, "id_operador", "Operador"),
-            "id_bombero": _persona(data, "id_bombero", "Bombero"),
+            "id_operador": id_operador,
+            "id_bombero": id_bombero,
         },
     )
     try:
@@ -569,15 +583,23 @@ def actualizar_estacion(id_estacion, datos, usuario=None):
         cambios["nombre"] = texto(datos, "nombre", "Nombre", 100)
     if "direccion" in datos:
         cambios["direccion"] = texto(datos, "direccion", "Dirección", 255)
-    if "responsable" in datos:
-        extras["responsable"] = _texto_opcional(datos, "responsable", "Responsable", 100)
     if "sector" in datos:
         extras["sector"] = _texto_opcional(datos, "sector", "Sector", 100)
     if "telefono" in datos:
         cambios["telefono"] = _telefono(datos, "telefono")
-    for campo in ("telefono2", "telefono3"):
-        if campo in datos:
-            extras[campo] = _telefono(datos, campo, obligatorio=False)
+    if "telefono2" in datos:
+        extras["telefono2"] = _telefono(datos, "telefono2", obligatorio=True)
+    if "telefono3" in datos:
+        extras["telefono3"] = _telefono(datos, "telefono3", obligatorio=False)
+
+    # Regla: una estación debe mantener al menos 2 teléfonos.
+    telefono_final = cambios.get("telefono", estacion.telefono)
+    telefono2_final = extras["telefono2"] if "telefono2" in extras else getattr(estacion, "telefono2", None)
+    if not telefono_final or not telefono2_final:
+        raise ErrorModulo(
+            "Debe registrar al menos 2 teléfonos para la estación (Teléfono 1 y Teléfono 2)",
+            "telefono2",
+        )
     if "foto_url" in datos:
         cambios["foto_url"] = _foto(datos)
     if "latitud" in datos or "longitud" in datos:
@@ -585,6 +607,12 @@ def actualizar_estacion(id_estacion, datos, usuario=None):
     for campo, etiqueta in (("id_operador", "Operador"), ("id_bombero", "Bombero")):
         if campo in datos:
             extras[campo] = _persona(datos, campo, etiqueta)
+    # El responsable de la estación es el operador asignado (no el administrador).
+    if "id_operador" in datos:
+        extras["responsable"] = _nombre_persona(extras.get("id_operador"))
+    elif "responsable" in datos:
+        # Compatibilidad: ignorar edición manual; se deriva del operador.
+        pass
 
     estado = estado_estacion_desde(datos)
     if estado is not None:
