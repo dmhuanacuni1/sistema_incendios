@@ -109,7 +109,6 @@ export function IncidenteDetallePanel({
   onCerrarIncidente,
   onAsignarBrigada,
   onCambiarEstadoBrigada,
-  onAsignarEstacion,
   onRechazarIncidente,
   onDespacharLote,
   onRetornarUnidad,

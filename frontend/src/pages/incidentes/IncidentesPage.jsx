@@ -2089,7 +2089,6 @@ export function IncidentesPage() {
                 onCerrarIncidente={handleCerrarIncidente}
                 onAsignarBrigada={handleAsignarBrigada}
                 onCambiarEstadoBrigada={handleCambiarEstadoBrigada}
-                onAsignarEstacion={handleAsignarEstacionIncidente}
                 onRechazarIncidente={handleRechazarIncidente}
                 onDespacharCombo={handleDespacharCombo}
                 onDespacharLote={handleDespacharLote}
