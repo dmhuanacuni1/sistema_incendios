@@ -3,7 +3,7 @@ from flask import g, jsonify, request
 from app.config.database import db
 from app.models.alertas import Alerta, AlertaDestinatario
 from app.models.zona_riesgo import ZonaRiesgo
-from app.services import flujo_alertas_service
+#from app.services import flujo_alertas_service
 from app.services.alertas_service import AlertasService
 from app.services.estaciones_service import ErrorModulo
 from app.utils.geo_utils import extract_coordinates, strip_coordinates_label
@@ -125,19 +125,19 @@ class AlertasController:
 
         return success_response(data=data, message="Historial de alertas")
 
-    def flujo(self, id_alerta: int):
-        """Brigadas, incidente y zonas de riesgo vinculados a una alerta."""
-        try:
-            return jsonify(flujo_alertas_service.consultar(id_alerta))
-        except ErrorModulo as exc:
-            return jsonify({"error": exc.mensaje, "campo": exc.campo}), exc.codigo
+    # def flujo(self, id_alerta: int):
+    #     """Brigadas, incidente y zonas de riesgo vinculados a una alerta."""
+    #     try:
+    #         return jsonify(flujo_alertas_service.consultar(id_alerta))
+    #     except ErrorModulo as exc:
+    #         return jsonify({"error": exc.mensaje, "campo": exc.campo}), exc.codigo
 
-    def vincular_flujo(self, id_alerta: int):
-        datos = request.get_json(silent=True)
-        try:
-            flujo = flujo_alertas_service.vincular(
-                id_alerta, datos if isinstance(datos, dict) else {}
-            )
-        except ErrorModulo as exc:
-            return jsonify({"error": exc.mensaje, "campo": exc.campo}), exc.codigo
-        return jsonify({"mensaje": "Flujo de alerta actualizado", "flujo": flujo})
+    # def vincular_flujo(self, id_alerta: int):
+    #     datos = request.get_json(silent=True)
+    #     try:
+    #         flujo = flujo_alertas_service.vincular(
+    #             id_alerta, datos if isinstance(datos, dict) else {}
+    #         )
+    #     except ErrorModulo as exc:
+    #         return jsonify({"error": exc.mensaje, "campo": exc.campo}), exc.codigo
+    #     return jsonify({"mensaje": "Flujo de alerta actualizado", "flujo": flujo})
