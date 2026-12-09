@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import text
-
+from app.models.referencias import BrigadaRef 
 from app.config.database import db
 from app.models.alertas import Alerta, AlertaDestinatario, TipoAlerta
 from app.models.brigada import BrigadaMiembro
@@ -20,32 +20,40 @@ from app.utils.geo_utils import (
 class AlertasService:
 
     def _ubicacion_incidente(self, incidente: Incidente) -> str:
-        """Ubicación legible del incidente con respaldo en zona y coordenadas.
-
-        Los incidentes creados desde el mapa pueden tener textos genéricos como
-        "Ubicación no registrada (Coord: ...)". En ese caso se usa el nombre de
-        la zona de riesgo y, si existe, se anexan las coordenadas.
-        """
+        """Ubicación legible priorizando la dirección de texto."""
         bruto = (getattr(incidente, "ubicacion", None) or "").strip()
         base = strip_coordinates_label(bruto).strip()
-        if not base or "no registrada" in base.lower():
+        
+        # Si la limpieza devuelve solo las coordenadas o texto vacío, forzamos vacío
+        if base.lower().startswith("coord:") or "no registrada" in base.lower():
             base = ""
 
+        # Si no hay texto, buscamos el nombre de la zona de riesgo
         zona = None
         if getattr(incidente, "id_zona", None):
             zona = db.session.get(ZonaRiesgo, incidente.id_zona)
+            
         if not base and zona is not None and getattr(zona, "nombre", None):
             base = f"Sector {zona.nombre}"
 
+        # Extraemos las coordenadas
         coords = extract_coordinates(bruto)
         if coords is None and zona is not None:
-            lat, lng = zona._centro()
-            if lat is not None and lng is not None:
-                coords = {"lat": lat, "lng": lng}
+            # (Opcional) Si la zona tiene centro, lo usamos de respaldo
+            try:
+                lat, lng = zona._centro()
+                if lat is not None and lng is not None:
+                    coords = {"lat": lat, "lng": lng}
+            except AttributeError:
+                pass
 
         if coords is not None:
             ref = f"Coord: {coords['lat']:.4f}, {coords['lng']:.4f}"
-            return f"{base} ({ref})" if base else ref
+            # Evitamos duplicar si la referencia ya está en el texto
+            if base and ref not in base:
+                return f"{base} ({ref})"
+            return base or ref
+            
         return base or "Ubicación no registrada"
 
     def _obtener_tipo_alerta(self, nombre_tipo: str) -> TipoAlerta:
@@ -84,17 +92,17 @@ class AlertasService:
                         db.session.add(dest)
 
             db.session.commit()
+            #
+            #try:
+            #    from app.services.flujo_alertas_service import vincular_automatico
 
-            try:
-                from app.services.flujo_alertas_service import vincular_automatico
-
-                vincular_automatico(alerta)
-            except Exception as error:
-                db.session.rollback()
-                print(f"⚠️ No se pudo vincular el flujo de la alerta: {error}")
+            #    vincular_automatico(alerta)
+            #except Exception as error:
+            #    db.session.rollback()
+            #    print(f"⚠️ No se pudo vincular el flujo de la alerta: {error}")
 
             print(f"✅ ALERTA CREADA: ID {alerta.id_alerta} - {nombre_tipo}")
-            return alerta
+            #return alerta
         except Exception as e:
             db.session.rollback()
             print(f"❌ ERROR AL CREAR ALERTA: {e}")

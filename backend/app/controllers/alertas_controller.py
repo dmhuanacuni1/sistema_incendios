@@ -15,29 +15,28 @@ def _ubicacion_alerta(alerta):
     """Ubicación legible de una alerta usando incidente, zona y coordenadas."""
     incidente = alerta.incidente
     bruto = (getattr(incidente, "ubicacion", None) or "") if incidente else ""
-    
-    # Limpiamos las coordenadas si ya vienen en el texto base
     base = strip_coordinates_label(bruto).strip() if bruto else ""
-    if not base or "no registrada" in base.lower():
+    
+    if base.lower().startswith("coord:") or "no registrada" in base.lower():
         base = ""
 
     zona = None
     if incidente is not None and incidente.id_zona:
         zona = db.session.get(ZonaRiesgo, incidente.id_zona)
+        
     if not base and zona is not None and zona.nombre:
         base = f"Sector {zona.nombre}"
 
     coords = extract_coordinates(bruto) if bruto else None
     if coords is None:
         coords = extract_coordinates(getattr(alerta, "mensaje", None) or "")
-    
-    # Si ya tenemos la base y las coordenadas no están dentro de la base, las agregamos
+        
     if coords is not None:
         ref = f"Coord: {coords['lat']:.4f}, {coords['lng']:.4f}"
-        if base and ref not in base: # Evita duplicar la coordenada
+        if base and ref not in base:
             return f"{base} ({ref})"
         return ref if not base else base
-    
+        
     return base or "Ubicación no registrada"
 
 
