@@ -63,11 +63,11 @@ export default function RegistroPage() {
         <Campo
           id="nombre_usuario"
           name="nombre_usuario"
-          etiqueta="Usuario"
+          etiqueta="Usuario (opcional)"
+          placeholder="Si lo dejas vacío, se crea a partir del correo"
           autoComplete="username"
           value={form.nombre_usuario}
           onChange={cambiar}
-          required
         />
         <CampoContrasena
           id="contrasena"

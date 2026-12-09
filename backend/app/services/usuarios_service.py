@@ -68,6 +68,30 @@ def validar_nombre_usuario(nombre):
     return nombre.strip()
 
 
+def _usuario_desde_correo(correo):
+    local = correo.split("@", 1)[0].lower()
+    base = re.sub(r"[^a-z0-9_]", "", local)
+    if len(base) < 3:
+        base = (base + "usuario")[:50]
+    else:
+        base = base[:50]
+    candidato = base
+    numero = 2
+    while Usuario.query.filter_by(nombre_usuario=candidato).first():
+        sufijo = str(numero)
+        candidato = f"{base[: 50 - len(sufijo)]}{sufijo}"
+        numero += 1
+        if numero > 1000:
+            raise ErrorApp("No se pudo asignar un usuario", 500)
+    return candidato
+
+
+def resolver_nombre_usuario(valor, correo):
+    if isinstance(valor, str) and valor.strip():
+        return validar_nombre_usuario(valor)
+    return _usuario_desde_correo(correo)
+
+
 def _rol_por_nombre(nombre_rol):
     if not isinstance(nombre_rol, str):
         raise ErrorApp("El rol no es válido")
@@ -86,7 +110,7 @@ def crear_usuario(data, rol_nombre):
     telefono = _texto(data, "telefono", obligatorio=False, maximo=20)
     correo = validar_correo(data.get("correo", ""))
     direccion = _texto(data, "direccion", obligatorio=False, maximo=255)
-    nombre_usuario = validar_nombre_usuario(data.get("nombre_usuario", ""))
+    nombre_usuario = resolver_nombre_usuario(data.get("nombre_usuario", ""), correo)
     _correo_libre(correo)
     contrasena = data.get("contrasena")
     validar_contrasena(contrasena)

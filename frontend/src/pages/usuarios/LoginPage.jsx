@@ -18,7 +18,7 @@ export default function LoginPage() {
     setEnviando(true);
     try {
       await entrar({ nombre_usuario: nombreUsuario, contrasena });
-      navigate("/recursos", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -31,11 +31,11 @@ export default function LoginPage() {
         {aviso && !error && <p className="ok">{aviso}</p>}
         {error && <p className="aviso">{error}</p>}
         <label className="campo-linea" htmlFor="nombre_usuario">
-          <span className="sr-only">Usuario</span>
+          <span className="sr-only">Usuario o correo</span>
           <input
             id="nombre_usuario"
             name="username"
-            placeholder="Usuario"
+            placeholder="Usuario o correo"
             autoComplete="username"
             value={nombreUsuario}
             onChange={(event) => setNombreUsuario(event.target.value)}
