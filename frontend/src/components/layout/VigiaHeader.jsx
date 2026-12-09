@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+﻿import { useNavigate } from "react-router-dom";
 import Icono from "./IconosVigia";
 import CampanaNotificaciones from "../brigadas/CampanaNotificaciones";
 import { useVigia } from "../../context/VigiaContext";
@@ -56,6 +56,7 @@ export default function VigiaHeader({ pathname, usuario }) {
       <div className="vg-header-derecha">
         <NotificationBell />
         {usuario?.rol === "BOMBERO" && <CampanaNotificaciones />}
+
         {enRecursos && (
           <label className="vg-buscar">
             <Icono nombre="buscar" tamano={18} />
@@ -100,16 +101,28 @@ export default function VigiaHeader({ pathname, usuario }) {
           </div>
         )}
 
-        {enBrigadas && esAdmin && (
+        {enBrigadas && (
           <div className="vg-header-acciones">
-            <button
-              type="button"
-              className="vg-boton-principal"
-              onClick={() => navigate("/brigadas/nueva")}
-            >
-              <Icono nombre="mas" tamano={18} />
-              <span>Nueva Brigada</span>
-            </button>
+            {pathname !== "/brigadas/consultar" && (
+              <button
+                type="button"
+                className="vg-boton-secundario"
+                onClick={() => navigate("/brigadas/consultar")}
+              >
+                <Icono nombre="buscar" tamano={18} />
+                <span>Consultar</span>
+              </button>
+            )}
+            {esAdmin && pathname !== "/brigadas/nueva" && (
+              <button
+                type="button"
+                className="vg-boton-principal"
+                onClick={() => navigate("/brigadas/nueva")}
+              >
+                <Icono nombre="mas" tamano={18} />
+                <span>Nueva Brigada</span>
+              </button>
+            )}
           </div>
         )}
       </div>
