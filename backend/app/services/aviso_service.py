@@ -322,7 +322,7 @@ class AvisoService:
                     "radio_dispersion_km": round(radio_disp, 2),
                     "nivel_urgencia_max": urgencia_max,
                     "gravedad_sugerida": MAPA_URGENCIA_GRAVEDAD.get(
-                        urgencia_max, "ALTA"
+                        urgencia_max, "MEDIA"
                     ),
                     "zona_sugerida": zona_sug,
                     "puntos": [
@@ -409,7 +409,7 @@ class AvisoService:
             self._referencias.asegurar_persona(id_operador, "Operador")
 
         gravedad = data.get("gravedad") or MAPA_URGENCIA_GRAVEDAD.get(
-            urgencia_max, "ALTA"
+            urgencia_max, "MEDIA"
         )
         validate_enum(gravedad, GRAVEDADES_INCIDENTE, "gravedad")
 

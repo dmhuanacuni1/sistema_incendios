@@ -271,6 +271,26 @@ class DespachoBrigadaService:
 
         self._referencias.asegurar_brigada_disponible(id_brigada)
 
+        # =====================================================================
+        # NUEVA VALIDACIÓN: Límite de brigadas permitidas según la gravedad
+        # =====================================================================
+        # Usamos el diccionario META_BRIGADAS_POR_GRAVEDAD que ya tienes definido arriba
+        meta_brigadas = META_BRIGADAS_POR_GRAVEDAD.get(incidente.gravedad, 1)
+        
+        # Contamos cuántas brigadas activas tiene el incidente actualmente
+        asignadas_actuales = (
+            IncidenteBrigada.query.filter_by(id_incidente=id_incidente)
+            .filter(IncidenteBrigada.estado_asignacion != "LIBERADA")
+            .count()
+        )
+
+        if asignadas_actuales >= meta_brigadas:
+            raise ConflictError(
+                f"El incidente tiene gravedad {incidente.gravedad}. "
+                f"El límite máximo es de {meta_brigadas} brigada(s) y ya cuenta con {asignadas_actuales} asignada(s)."
+            )
+        # =====================================================================
+
         estado_inicial = data.get("estado_asignacion", "ASIGNADA")
         validate_enum(estado_inicial, ESTADOS_ASIGNACION_BRIGADA, "estado_asignacion")
 
@@ -289,7 +309,7 @@ class DespachoBrigadaService:
 
         db.session.commit()
         return asignacion
-
+    
     def cambiar_estado_asignacion(
         self, id_incidente: int, id_brigada: int, nuevo_estado: str
     ) -> IncidenteBrigada:

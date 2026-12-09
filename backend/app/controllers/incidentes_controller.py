@@ -1,8 +1,12 @@
 """Controlador HTTP para incidentes y sus subrecursos (SRP / ISP / DIP)."""
 
 from flask import g, request
+from sqlalchemy import text
 
-from app.middleware.error_handler import ValidationError
+from app.config.database import db
+from app.middleware.error_handler import ConflictError, ValidationError
+from app.models.gestion_recursos import EstacionIncidente
+from app.services import estaciones_service
 from app.services.despacho_brigada_service import DespachoBrigadaService
 from app.services.evaluacion_dano_service import EvaluacionDanoService
 from app.services.firms_service import FirmsService
@@ -14,6 +18,7 @@ from app.services.referencias_service import (
     SQLAlchemyReferenciaValidator,
 )
 from app.utils.validators import require_non_empty_str
+from app.utils.errores import ErrorModulo
 from app.views.incidentes_view import (
     es_informe_final,
     serialize_evaluacion_dano,
@@ -117,6 +122,115 @@ class IncidentesController:
         return success_response(
             data=serialize_incidente(incidente),
             message="Incidente actualizado",
+        )
+
+    # --- Asignación directa de estación / aceptación-rechazo del operador ---
+
+    @staticmethod
+    def _conflicto_desde_error(exc: ErrorModulo) -> Exception:
+        if exc.codigo == 404:
+            return ValidationError(exc.mensaje)
+        return ConflictError(exc.mensaje)
+
+    def asignar_estacion(self, id_incidente: int):
+        """El administrador designa la estación que debe atender el incidente.
+
+        La asignación se persiste en `estacion_incidentes` y se notifica al
+        operador de la estación. No exige dotación completa: el operador decide
+        si acepta o rechaza indicando los recursos faltantes.
+        """
+        payload = request.get_json(silent=True) or {}
+        try:
+            id_estacion = int(payload.get("id_estacion"))
+        except (TypeError, ValueError):
+            raise ValidationError("Selecciona una estación válida para asignar")
+
+        try:
+            resultado = estaciones_service.registrar_atencion(
+                id_estacion,
+                {
+                    "id_incidente": id_incidente,
+                    "rol": payload.get("rol"),
+                    "observaciones": payload.get("observaciones"),
+                },
+                getattr(g, "usuario", None),
+                permitir_faltantes=True,
+            )
+        except ErrorModulo as exc:
+            raise self._conflicto_desde_error(exc)
+
+        try:
+            self._alertas.notificar_asignacion_estacion(id_incidente, id_estacion)
+        except Exception as e:
+            print(f"Error en alertas al asignar estación: {e}")
+
+        incidente = self._incidentes.obtener_incidente(id_incidente)
+        return success_response(
+            data={
+                "incidente": serialize_incidente(incidente),
+                "id_estacion": id_estacion,
+                "disponibilidad": resultado.get("disponibilidad"),
+            },
+            message="Estación asignada al incidente y operador notificado",
+            status_code=201,
+        )
+
+    def rechazar_incidente(self, id_incidente: int):
+        """El operador rechaza la atención por recursos insuficientes.
+
+        Se elimina el vínculo estación-incidente para que la central pueda
+        reasignar el incidente y se notifica el motivo a las demás estaciones y
+        a los administradores.
+        """
+        payload = request.get_json(silent=True) or {}
+        motivo = (
+            str(payload.get("motivo") or "").strip()
+            or "La estación no cuenta con brigadas o móviles suficientes"
+        )
+        usuario = getattr(g, "usuario", None)
+
+        id_estacion = None
+        if payload.get("id_estacion") is not None:
+            try:
+                id_estacion = int(payload.get("id_estacion"))
+            except (TypeError, ValueError):
+                raise ValidationError("La estación indicada no es válida")
+        elif usuario is not None and getattr(usuario, "id_persona", None) is not None:
+            fila = db.session.execute(
+                text(
+                    "SELECT id_estacion FROM estaciones "
+                    "WHERE id_operador = :id_op AND estado = 'ACTIVA' "
+                    "ORDER BY id_estacion LIMIT 1"
+                ),
+                {"id_op": usuario.id_persona},
+            ).fetchone()
+            if fila:
+                id_estacion = fila[0]
+
+        if id_estacion is None:
+            raise ValidationError(
+                "No se pudo determinar la estación del operador para rechazar el incidente"
+            )
+
+        incidente = self._incidentes.obtener_incidente(id_incidente)
+        if incidente.estado == "CERRADO":
+            raise ConflictError("No se puede rechazar un incidente CERRADO")
+
+        db.session.query(EstacionIncidente).filter_by(
+            id_estacion=id_estacion, id_incidente=id_incidente
+        ).delete()
+        db.session.commit()
+
+        try:
+            self._alertas.notificar_rechazo_estacion(
+                id_incidente, id_estacion, motivo
+            )
+        except Exception as e:
+            print(f"Error en alertas al rechazar incidente: {e}")
+
+        return success_response(
+            data={"id_estacion": id_estacion, "motivo": motivo},
+            message="Incidente rechazado. Se notificó a la central y a las demás estaciones.",
         )
 
     def cerrar(self, id_incidente: int):

@@ -109,6 +109,8 @@ export function IncidenteDetallePanel({
   onCerrarIncidente,
   onAsignarBrigada,
   onCambiarEstadoBrigada,
+  onAsignarEstacion,
+  onRechazarIncidente,
   onDespacharLote,
   onRetornarUnidad,
   onLiberarRecurso,
@@ -127,6 +129,7 @@ export function IncidenteDetallePanel({
   const [zonaEdit, setZonaEdit] = useState('');
 
   const [estacionFiltroDespacho, setEstacionFiltroDespacho] = useState('');
+    const [idEstacionAsignar, setIdEstacionAsignar] = useState('');
   const [brigadasSelIds, setBrigadasSelIds] = useState([]);
   const [unidadesSelIds, setUnidadesSelIds] = useState([]);
   const [recursosSelIds, setRecursosSelIds] = useState([]);
@@ -383,6 +386,42 @@ export function IncidenteDetallePanel({
   );
   const listaBomberos = bomberos.length > 0 ? bomberos : personas;
 
+  // El informe de un administrador/operador debe registrar al jefe de la
+  // brigada despachada, no permitir elegir entre todos los bomberos.
+    const jefesBrigadasIncidente = (() => {
+    const vistos = new Set();
+    const lista = [];
+    (brigadas || [])
+      .filter((b) => b.estado_asignacion !== 'LIBERADA')
+      .forEach((b) => {
+        const meta = infoBrigada(b.id_brigada);
+        const id = meta?.jefe_cuadrilla_id;
+        if (!id || vistos.has(Number(id))) return;
+        vistos.add(Number(id));
+        lista.push({
+          id,
+          nombre: meta?.jefe_cuadrilla || `Bombero #${id}`,
+          brigada: meta?.nombre || `Brigada #${b.id_brigada}`,
+        });
+      });
+    return lista;
+  })()
+
+
+  const listaReportantes =
+    jefesBrigadasIncidente.length > 0
+      ? jefesBrigadasIncidente.map((j) => ({
+          id_persona: j.id,
+          nombre_completo: j.nombre,
+        }))
+      : listaBomberos;
+  const idBomberoEfectivo =
+    idBombero ||
+    (jefesBrigadasIncidente[0]?.id
+      ? String(jefesBrigadasIncidente[0].id)
+      : '');
+
+
   const idsBrigadasActivasEnIncidente = new Set(
     brigadas
       .filter((b) => b.estado_asignacion !== 'LIBERADA')
@@ -454,6 +493,22 @@ export function IncidenteDetallePanel({
       if (distA !== distB) return distA - distB;
       return a.id_estacion - b.id_estacion;
     });
+  const nombreEstacion = (id) =>
+    listaEstaciones.find((e) => Number(e.id_estacion) === Number(id))?.nombre ||
+    `Estación #${id}`;
+
+  const estacionesAsignables = estacionesOrdenadas.filter((est) => {
+    if (est.estado && est.estado !== 'ACTIVA') return false;
+    if (est.sin_asignar) return false;
+    if (idsEstacionesAsignadas.includes(Number(est.id_estacion))) return false;
+    if (esOperadorReal && !esAdminReal) {
+      return (
+        Boolean(miEstacion) &&
+        Number(est.id_estacion) === Number(miEstacion.id_estacion)
+      );
+    }
+    return true;
+  });
 
   const unidadesDisponibles = estacionesOrdenadas.flatMap((est) =>
     (est.unidades || [])
@@ -561,6 +616,27 @@ export function IncidenteDetallePanel({
       id_zona: zonaEdit ? Number(zonaEdit) : null,
     });
   }
+
+  async function handleAsignarEstacionSubmit(e) {
+    e.preventDefault();
+    if (!idEstacionAsignar || !onAsignarEstacion) return;
+    await onAsignarEstacion(incidente.id_incidente, Number(idEstacionAsignar));
+    setIdEstacionAsignar('');
+  }
+
+  async function handleRechazarIncidenteClick() {
+    if (!onRechazarIncidente) return;
+    const motivo = window.prompt(
+      'Motivo del rechazo (por ejemplo: sin brigadas o móviles suficientes):',
+      'Sin brigadas/móviles suficientes en la estación'
+    );
+    if (motivo === null) return;
+    await onRechazarIncidente(
+      incidente.id_incidente,
+      motivo.trim() || 'Sin recursos suficientes en la estación'
+    );
+  }
+
 
   function toggleIdEnLista(setter, idVal) {
     setter((prev) =>
@@ -817,6 +893,21 @@ export function IncidenteDetallePanel({
           >
             Ver Expediente / Acta
           </button>
+          {esOperadorReal &&
+            !esAdminReal &&
+            estacionAsignadaAIncidente &&
+            incidente.estado === 'ACTIVO' &&
+            onRechazarIncidente && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleRechazarIncidenteClick}
+                disabled={loading}
+                title="Rechazar la atención por falta de brigadas o móviles"
+              >
+                ❌ Rechazar por recursos insuficientes
+              </button>
+            )}
         </div>
       </div>
 
@@ -1271,6 +1362,7 @@ export function IncidenteDetallePanel({
               brigadasDisponibles.some((b) => b.id_estacion === est.id_estacion)
             );
 
+            // 3. VALIDACIÓN: Verificar si hay brigadas disponibles
             if (estacionesConBrigadas.length === 0 || brigadasDisponibles.length === 0) {
               return (
                 <div className="inc-empty-filter">
@@ -1288,6 +1380,7 @@ export function IncidenteDetallePanel({
               );
             }
 
+            // 4. CONTINUAR CON LA LÓGICA DE DESPACHO
             const estacionPrincipal = estacionesConBrigadas[0] || null;
             const otrasEstaciones = estacionesConBrigadas.slice(1);
             const otraEstSel = otrasEstaciones.some(
@@ -1297,7 +1390,7 @@ export function IncidenteDetallePanel({
               : '';
 
             return (
-            <div className="inc-unified-flow">
+              <div className="inc-unified-flow">
                 <div className="inc-dispatch-station-box">
                   <div className="inc-dispatch-step-head">
                     <span className="inc-step-title">
@@ -1310,69 +1403,69 @@ export function IncidenteDetallePanel({
                     role="group"
                     aria-label="Seleccionar estación cercana para despacho"
                   >
-                          {estacionPrincipal && (() => {
-                            const brigDeEst = brigadasEnriquecidas.filter(
-                              (b) => b.id_estacion === estacionPrincipal.id_estacion
-                            );
-                            const dispCount = brigDeEst.filter((b) => b.estaDisponible).length;
-                            const activa =
-                              String(estacionFiltroDespacho) ===
-                              String(estacionPrincipal.id_estacion);
-                            return (
-                              <button
-                                key={estacionPrincipal.id_estacion}
-                                type="button"
-                                className={`inc-estacion-chip is-nearest-orange ${
-                                  activa ? 'is-active' : ''
-                                }`}
-                                onClick={() =>
-                                  setEstacionFiltroDespacho(
-                                    String(estacionPrincipal.id_estacion)
-                                  )
-                                }
-                              >
-                                <Icono nombre="estacion" tamano={14} />
-                                <span>{estacionPrincipal.nombre}</span>
-                                <small>
-                                  {estacionPrincipal.distanciaKm != null
-                                    ? `~${estacionPrincipal.distanciaKm} km · `
-                                    : ''}
-                                  {dispCount}/{brigDeEst.length} brig.
-                                </small>
-                              </button>
-                            );
-                          })()}
+                    {estacionPrincipal && (() => {
+                      const brigDeEst = brigadasEnriquecidas.filter(
+                        (b) => b.id_estacion === estacionPrincipal.id_estacion
+                      );
+                      const dispCount = brigDeEst.filter((b) => b.estaDisponible).length;
+                      const activa =
+                        String(estacionFiltroDespacho) ===
+                        String(estacionPrincipal.id_estacion);
+                      return (
+                        <button
+                          key={estacionPrincipal.id_estacion}
+                          type="button"
+                          className={`inc-estacion-chip is-nearest-orange ${
+                            activa ? 'is-active' : ''
+                          }`}
+                          onClick={() =>
+                            setEstacionFiltroDespacho(
+                              String(estacionPrincipal.id_estacion)
+                            )
+                          }
+                        >
+                          <Icono nombre="estacion" tamano={14} />
+                          <span>{estacionPrincipal.nombre}</span>
+                          <small>
+                            {estacionPrincipal.distanciaKm != null
+                              ? `~${estacionPrincipal.distanciaKm} km · `
+                              : ''}
+                            {dispCount}/{brigDeEst.length} brig.
+                          </small>
+                        </button>
+                      );
+                    })()}
 
-                          {otrasEstaciones.length > 0 && (
-                            <select
-                              className="inc-estacion-combo"
-                              value={otraEstSel}
-                              aria-label="Seleccionar otra estación"
-                              onChange={(e) =>
-                                setEstacionFiltroDespacho(e.target.value)
-                              }
-                            >
-                              <option value="">
-                                Otras estaciones ({otrasEstaciones.length})...
-                              </option>
-                              {otrasEstaciones.map((est) => (
-                                <option key={est.id_estacion} value={est.id_estacion}>
-                                  {est.nombre}
-                                  {est.distanciaKm != null ? ` (${est.distanciaKm} km)` : ''}
-                                </option>
-                              ))}
-                            </select>
-                          )}
+                    {otrasEstaciones.length > 0 && (
+                      <select
+                        className="inc-estacion-combo"
+                        value={otraEstSel}
+                        aria-label="Seleccionar otra estación"
+                        onChange={(e) =>
+                          setEstacionFiltroDespacho(e.target.value)
+                        }
+                      >
+                        <option value="">
+                          Otras estaciones ({otrasEstaciones.length})...
+                        </option>
+                        {otrasEstaciones.map((est) => (
+                          <option key={est.id_estacion} value={est.id_estacion}>
+                            {est.nombre}
+                            {est.distanciaKm != null ? ` (${est.distanciaKm} km)` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
-                          {estacionFiltroDespacho && (
-                            <button
-                              type="button"
-                              className="btn-secondary btn-xs"
-                              onClick={() => setEstacionFiltroDespacho('')}
-                            >
-                              Limpiar
-                            </button>
-                          )}
+                    {estacionFiltroDespacho && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-xs"
+                        onClick={() => setEstacionFiltroDespacho('')}
+                      >
+                        Limpiar
+                      </button>
+                    )}
                   </div>
                 </div>
 

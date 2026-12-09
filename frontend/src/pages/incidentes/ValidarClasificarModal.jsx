@@ -148,7 +148,7 @@ export function ValidarClasificarModal({
     setFotoAmpliada(false);
     if (objetivo.tipo === 'grupo' && objetivo.grupo) {
       const grp = objetivo.grupo;
-      setGravedad(grp.gravedad_sugerida || 'ALTA');
+      setGravedad(grp.gravedad_sugerida || 'MEDIA');
       const zonaSugId = grp.zona_sugerida?.id_zona;
       if (zonaSugId) {
         setIdZona(String(zonaSugId));

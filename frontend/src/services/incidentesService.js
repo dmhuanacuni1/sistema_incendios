@@ -47,6 +47,13 @@ export const incidentesService = {
   cambiarEstado: (idIncidente, estado) =>
     httpClient.patch(`/api/incidentes/${idIncidente}/estado`, { estado }),
   cerrar: (idIncidente) => httpClient.patch(`/api/incidentes/${idIncidente}/cerrar`),
+  asignarEstacion: (idIncidente, idEstacion, extra = {}) =>
+    httpClient.post(`/api/incidentes/${idIncidente}/asignar-estacion`, {
+      id_estacion: idEstacion,
+      ...extra,
+    }),
+  rechazar: (idIncidente, motivo) =>
+    httpClient.patch(`/api/incidentes/${idIncidente}/rechazar`, { motivo }),
 };
 
 export const despachoBrigadasService = {

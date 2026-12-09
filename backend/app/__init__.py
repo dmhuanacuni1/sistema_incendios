@@ -67,6 +67,19 @@ def create_app(config_overrides=None):
     app.register_blueprint(informes_bp)
     app.register_blueprint(reportes_bp, url_prefix="/api/reportes")
 
+
+        # --- INICIO: Mejoras de Seguridad para ZAP ---
+    @app.after_request
+    def add_security_headers(response):
+        # 1. Oculta la tecnología del servidor (Soluciona alerta "Server leaks information")
+        response.headers['Server'] = 'Sistema de Incendios API'
+        # 2. Añade la cabecera de seguridad anti-MIME-sniffing (Soluciona alerta "Falta X-Content-Type-Options")
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        # 3. (Opcional) Cabecera contra Clickjacking (Soluciona otra alerta común)
+        response.headers['X-Frame-Options'] = 'DENY'
+        return response
+    # --- FIN: Mejoras de Seguridad para ZAP ---
+
     @app.get("/api/salud")
     def salud():
         return jsonify({"estado": "ok", "modulo": "usuarios"})
