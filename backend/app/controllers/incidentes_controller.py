@@ -249,11 +249,12 @@ class IncidentesController:
             if rol_nombre == "BOMBERO":
                 payload["id_bombero"] = usuario.id_persona
                 payload["es_final"] = False
+                payload["_validar_participacion_bombero"] = True
                 payload.pop("evaluacion_danos", None)
             else:
                 payload["es_final"] = True
-                if payload.get("id_bombero") is None:
-                    payload["id_bombero"] = usuario.id_persona
+                payload["id_bombero"] = usuario.id_persona
+                payload.pop("danos_campo", None)
         informe = self._informes.crear_informe(id_incidente, payload)
         return success_response(
             data=serialize_informe_bombero(informe),
@@ -265,6 +266,9 @@ class IncidentesController:
 
     def actualizar_informe(self, id_incidente: int, id_informe: int):
         payload = dict(request.get_json(silent=True) or {})
+        usuario = getattr(g, "usuario", None)
+        if usuario is not None:
+            payload["id_bombero"] = usuario.id_persona
         informe = self._informes.actualizar_informe(id_incidente, id_informe, payload)
         return success_response(
             data=serialize_informe_bombero(informe),

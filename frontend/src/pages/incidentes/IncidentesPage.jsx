@@ -389,6 +389,7 @@ export function IncidentesPage() {
         ...(idCiudadano ? { id_ciudadano: idCiudadano } : {}),
       });
       const creado = res.data;
+      setPickedPoint(null);
       if (esCiudadano && creado) {
         setMisAvisos((prev) => [
           creado,
@@ -396,7 +397,6 @@ export function IncidentesPage() {
         ]);
         setUltimoAvisoCiudadanoId(creado.id_aviso);
       } else {
-        setPickedPoint(null);
         await Promise.all([cargarAvisos(), cargarResumen()]);
       }
       notify(
@@ -726,6 +726,27 @@ export function IncidentesPage() {
     });
   }
 
+  async function handleAsignarEstacionAIncidente(idIncidente, idEstacion, nombreEstacion) {
+    await run(async () => {
+      await estacionesService.registrarAtencion(idEstacion, {
+        id_incidente: idIncidente,
+        rol: 'PRINCIPAL',
+        observaciones: 'Asignada desde consola de despacho de incidentes',
+      });
+      await Promise.all([
+        cargarEstaciones(),
+        cargarDetalle(idIncidente),
+        cargarResumen(),
+        cargarReferencias(),
+      ]);
+      notify(
+        nombreEstacion
+          ? `Estación "${nombreEstacion}" asignada al incidente #${idIncidente}`
+          : `Estación asignada al incidente #${idIncidente}`
+      );
+    });
+  }
+
   async function handleAsignarBrigada(idIncidente, data) {
     await run(async () => {
       await despachoBrigadasService.asignar(idIncidente, data);
@@ -745,9 +766,14 @@ export function IncidentesPage() {
         cargarDetalle(idIncidente),
         cargarResumen(),
         cargarReferencias(),
+        cargarEstaciones(),
         cargarDatosBrigadaBombero(),
       ]);
-      notify(`Estado de brigada actualizado a ${estado}`);
+      notify(
+        estado === 'LIBERADA'
+          ? 'Brigada liberada y sus unidades/recursos retornados a base'
+          : `Estado de brigada actualizado a ${estado}`
+      );
     });
   }
 
@@ -2031,6 +2057,7 @@ export function IncidentesPage() {
                 onIrAZonas={() => navigate('/zonas-riesgo')}
                 onAbrirExpediente={handleAbrirExpediente}
                 onAbrirEstacion={abrirEstacion}
+                onAsignarEstacion={handleAsignarEstacionAIncidente}
                 onActualizarIncidente={handleActualizarIncidente}
                 onCambiarEstadoIncidente={handleCambiarEstadoIncidente}
                 onCerrarIncidente={handleCerrarIncidente}

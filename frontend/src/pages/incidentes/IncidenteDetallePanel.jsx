@@ -103,6 +103,7 @@ export function IncidenteDetallePanel({
   onIrAZonas,
   onAbrirExpediente,
   onAbrirEstacion,
+  onAsignarEstacion,
   onActualizarIncidente,
   onCambiarEstadoIncidente,
   onCerrarIncidente,
@@ -194,19 +195,15 @@ export function IncidenteDetallePanel({
     }
   }, [brigadasSelIds.length]);
 
-  const authPersonaId =
-    usuarioAutenticado?.id_persona ??
-    usuarioAutenticado?.persona?.id_persona ??
-    null;
-
   useEffect(() => {
-    if (!authPersonaId) return;
+    const authId = idPersonaDe(usuarioAutenticado);
+    if (!authId) return;
     if (rolActivo === 'BOMBERO' || usuarioAutenticado?.rol === 'BOMBERO') {
-      setIdBombero(String(authPersonaId));
+      setIdBombero(String(authId));
     } else {
-      setIdBombero((prev) => prev || String(authPersonaId));
+      setIdBombero((prev) => prev || String(authId));
     }
-  }, [authPersonaId, usuarioAutenticado?.rol, rolActivo, incidente?.id_incidente]);
+  }, [usuarioAutenticado, rolActivo, incidente?.id_incidente]);
 
   useEffect(() => {
     if (evaluacion) {
@@ -222,16 +219,33 @@ export function IncidenteDetallePanel({
     }
   }, [evaluacion, incidente?.id_incidente]);
 
-  // Mantener estos hooks antes del retorno temprano para que el panel pueda
-  // renderizar primero mientras se carga el incidente sin cambiar el orden de hooks.
-  const informeFinal = useMemo(
-    () => informes.find((inf) => Boolean(inf.es_final)) || null,
-    [informes]
-  );
-  const informesCampo = useMemo(
-    () => informes.filter((inf) => !inf.es_final),
-    [informes]
-  );
+  useEffect(() => {
+    if (!incidente) return;
+    const listaEst = Array.isArray(estaciones) ? estaciones : [];
+    const rolR = usuarioAutenticado?.rol || rolActivo;
+    const esAdm = rolR === 'ADMINISTRADOR' || rolActivo === 'ADMIN';
+    const esOp = rolR === 'OPERADOR' || rolActivo === 'OPERADOR';
+    const authId = idPersonaDe(usuarioAutenticado);
+    const idsAsignadas = listaEst
+      .filter((est) =>
+        (est.incidentes_asignados || []).some(
+          (id) => Number(id) === Number(incidente.id_incidente)
+        )
+      )
+      .map((est) => Number(est.id_estacion))
+      .filter((id) => Number.isFinite(id));
+
+    if (esOp && !esAdm && authId) {
+      const propia = listaEst.find(
+        (est) => est.id_operador != null && Number(est.id_operador) === Number(authId)
+      );
+      if (propia && idsAsignadas.includes(Number(propia.id_estacion))) {
+        setEstacionFiltroDespacho((prev) => prev || String(propia.id_estacion));
+      }
+    } else if (esAdm && idsAsignadas.length === 1) {
+      setEstacionFiltroDespacho((prev) => prev || String(idsAsignadas[0]));
+    }
+  }, [incidente?.id_incidente, estaciones, usuarioAutenticado, rolActivo]);
 
   if (!incidente) {
     const sugeridos = [...incidentes]
@@ -478,12 +492,12 @@ export function IncidenteDetallePanel({
   );
 
   const esFiltradoPorEstacionesAsignadas = esAdminReal || esOperadorReal;
-  const _unidadesBase = esFiltradoPorEstacionesAsignadas
+  const unidadesDisponiblesParaDespacho = esFiltradoPorEstacionesAsignadas
     ? unidadesDisponibles.filter((u) =>
         idsEstacionesPermitidas.some((id) => Number(id) === Number(u.id_estacion))
       )
     : unidadesDisponibles;
-  const _recursosBase = esFiltradoPorEstacionesAsignadas
+  const recursosDisponiblesParaDespacho = esFiltradoPorEstacionesAsignadas
     ? recursosDisponibles.filter((r) =>
         idsEstacionesPermitidas.some((id) => Number(id) === Number(r.id_estacion))
       )
@@ -495,18 +509,16 @@ export function IncidenteDetallePanel({
     : estacionesOrdenadas;
 
   const unidadesFiltradasDespacho = estacionFiltroDespacho
-    ? _unidadesBase.filter(
+    ? unidadesDisponiblesParaDespacho.filter(
         (u) => String(u.id_estacion ?? '') === String(estacionFiltroDespacho)
       )
-    : _unidadesBase;
+    : unidadesDisponiblesParaDespacho;
 
   const recursosFiltradosDespacho = estacionFiltroDespacho
-    ? _recursosBase.filter(
+    ? recursosDisponiblesParaDespacho.filter(
         (r) => String(r.id_estacion ?? '') === String(estacionFiltroDespacho)
       )
-    : _recursosBase;
-  const unidadesDisponiblesParaDespacho = unidadesFiltradasDespacho;
-  const recursosDisponiblesParaDespacho = recursosFiltradosDespacho;
+    : recursosDisponiblesParaDespacho;
 
   const unidadesAsignadas = listaEstaciones.flatMap((est) =>
     (est.unidades || [])
@@ -576,14 +588,14 @@ export function IncidenteDetallePanel({
   }
 
   const bomberoBloqueado =
-    esBombero || usuarioAutenticado?.rol === 'BOMBERO';
+    (esBombero || rolReal === 'BOMBERO') && Boolean(idPersonaAuth);
 
   const bomberoAutenticadoNombre = usuarioAutenticado?.persona
     ? `${usuarioAutenticado.persona.nombres || ''} ${
         usuarioAutenticado.persona.apellidos || ''
       }`.trim()
-    : authPersonaId
-    ? nombrePersona(authPersonaId)
+    : idPersonaAuth
+    ? nombrePersona(idPersonaAuth)
     : usuarioAutenticado?.nombre_usuario || 'Tu cuenta';
 
   const etapaActualIdx = ETAPAS_CICLO.indexOf(incidente.estado);
@@ -613,44 +625,98 @@ export function IncidenteDetallePanel({
     }
   }
 
+  const informeFinal =
+    (informes || []).find((inf) => Boolean(inf.es_final)) || null;
+  const informesCampo = (informes || []).filter((inf) => !inf.es_final);
+  const informesCampoConDanos = informesCampo.filter(
+    (inf) => inf.danos_campo && inf.danos_campo.tipo_dano
+  );
+
+  const idsBrigadasEnIncidente = new Set(
+    (brigadas || []).map((b) => Number(b.id_brigada))
+  );
+  const bomberoParticipoEnIncidente =
+    Boolean(idPersonaAuth) &&
+    (referencias?.brigadas || []).some(
+      (b) =>
+        idsBrigadasEnIncidente.has(Number(b.id_brigada)) &&
+        (Number(b.jefe_cuadrilla_id) === Number(idPersonaAuth) ||
+          (b.miembros || []).some(
+            (m) => Number(m.id_persona) === Number(idPersonaAuth)
+          ))
+    );
+
+  function consolidarDanosDesdeBomberos() {
+    if (informesCampoConDanos.length === 0) return;
+    const tiposUnicos = Array.from(
+      new Set(
+        informesCampoConDanos
+          .map((inf) => String(inf.danos_campo.tipo_dano || '').trim())
+          .filter(Boolean)
+      )
+    );
+    let maxNivelIdx = 0;
+    let sumaCosto = 0;
+    const detalles = [];
+    informesCampoConDanos.forEach((inf) => {
+      const dc = inf.danos_campo;
+      const idx = NIVELES_DANO.indexOf(dc.nivel_dano || 'MODERADO');
+      if (idx > maxNivelIdx) maxNivelIdx = idx;
+      sumaCosto += Number(dc.costo_estimado || 0);
+      if (dc.descripcion) {
+        detalles.push(`${nombrePersona(inf.id_bombero)}: ${dc.descripcion}`);
+      }
+    });
+    setTipoDanoInf(tiposUnicos.join(', '));
+    setNivelDanoInf(NIVELES_DANO[maxNivelIdx] || 'MODERADO');
+    setCostoEstimadoInf(String(Number(sumaCosto.toFixed(2))));
+    setDescDanoInf(detalles.join(' | '));
+  }
   function iniciarEdicionInformeFinal() {
     if (!informeFinal) return;
-    setIdBombero(informeFinal.id_bombero ? String(informeFinal.id_bombero) : '');
     setAcciones(informeFinal.acciones || '');
     setObservaciones(informeFinal.observaciones || '');
     setEvidencia(informeFinal.evidencia || '');
     setEvidenciaError('');
-    setIncluirDanosEnInforme(false);
+    setTipoDanoInf(evaluacion?.tipo_dano || '');
+    setNivelDanoInf(evaluacion?.nivel_dano || 'MODERADO');
+    setCostoEstimadoInf(String(evaluacion?.costo_estimado ?? 0));
+    setDescDanoInf(evaluacion?.descripcion || '');
     setEditandoInformeFinal(true);
   }
 
   function cancelarEdicionInformeFinal() {
     setEditandoInformeFinal(false);
-    if (!bomberoBloqueado) {
-      setIdBombero(authPersonaId ? String(authPersonaId) : '');
-    }
     setAcciones('');
     setObservaciones('');
     setEvidencia('');
     setEvidenciaError('');
+    setTipoDanoInf('');
+    setNivelDanoInf('MODERADO');
+    setCostoEstimadoInf('0');
+    setDescDanoInf('');
   }
 
   async function handleCrearInforme(e) {
     e.preventDefault();
-    const idFinal = bomberoBloqueado
-      ? authPersonaId
-        ? Number(authPersonaId)
-        : null
-      : Number(idBombero);
-    if ((!bomberoBloqueado && !idFinal) || !acciones.trim()) return;
+    if (!acciones.trim()) return;
+    if (esOperadorOAdmin && !tipoDanoInf.trim()) return;
+    const idFinal = idPersonaAuth ? Number(idPersonaAuth) : Number(idBombero) || null;
     const payload = {
       ...(idFinal ? { id_bombero: idFinal } : {}),
       acciones: acciones.trim(),
       observaciones: observaciones.trim() || null,
       evidencia: evidencia.trim() || null,
     };
-    if (incluirDanosEnInforme && tipoDanoInf.trim()) {
+    if (esOperadorOAdmin) {
       payload.evaluacion_danos = {
+        tipo_dano: tipoDanoInf.trim(),
+        nivel_dano: nivelDanoInf,
+        costo_estimado: Number(costoEstimadoInf || 0),
+        descripcion: descDanoInf.trim() || null,
+      };
+    } else if (tipoDanoInf.trim()) {
+      payload.danos_campo = {
         tipo_dano: tipoDanoInf.trim(),
         nivel_dano: nivelDanoInf,
         costo_estimado: Number(costoEstimadoInf || 0),
@@ -663,14 +729,10 @@ export function IncidenteDetallePanel({
     } else {
       await onCrearInforme(incidente.id_incidente, payload);
     }
-    if (!bomberoBloqueado) {
-      setIdBombero(authPersonaId ? String(authPersonaId) : '');
-    }
     setAcciones('');
     setObservaciones('');
     setEvidencia('');
     setEvidenciaError('');
-    setIncluirDanosEnInforme(false);
     setTipoDanoInf('');
     setNivelDanoInf('MODERADO');
     setCostoEstimadoInf('0');
@@ -1105,15 +1167,114 @@ export function IncidenteDetallePanel({
             </small>
           </div>
 
-          {esOperadorOAdmin && incidente.estado !== 'CERRADO' ? (() => {
-            const estacionesConBrigadas = estacionesOrdenadas.filter((est) =>
+          {(esOperadorReal || esAdminReal) && !puedeDespacharBrigadas && incidente.estado !== 'CERRADO' ? (
+            <div className="inc-estacion-requerida-wrap">
+              <div className="inc-estacion-requerida" role="status">
+                <Icono nombre="alerta" tamano={16} />
+                <span>
+                  {esAdminReal
+                    ? 'Este incidente todavía no tiene estaciones asignadas. Selecciona una estación activa abajo para asignarla y habilitar el despacho.'
+                    : miEstacion
+                      ? `Tu estación (${miEstacion.nombre}) todavía no está asignada a este incidente. Pide al administrador que la asigne antes de despachar brigadas.`
+                      : 'Tu usuario no está asignado como operador de una estación activa. No puedes despachar brigadas.'}
+                </span>
+              </div>
+
+              {esAdminReal && estacionesOrdenadas.length > 0 && (
+                <div className="inc-assign-station-inline">
+                  {estacionesOrdenadas
+                    .filter((est) => !est.dada_de_baja && est.estado !== 'INACTIVA')
+                    .map((est) => {
+                      const todasBrigadas = referencias?.brigadas || [];
+                      const brigDisp = todasBrigadas.filter(
+                        (b) =>
+                          Number(b.id_estacion) === Number(est.id_estacion) &&
+                          (b.disponible ?? b.estado === 'ACTIVA')
+                      ).length;
+                      const uniDisp = Number(
+                        est.unidades_disponibles ??
+                          (est.unidades || []).filter(
+                            (u) => u.estado === 'DISPONIBLE' && !u.dada_de_baja
+                          ).length
+                      );
+                      const recDisp = Number(
+                        est.recursos_disponibles ??
+                          (est.recursos || []).filter(
+                            (r) =>
+                              r.estado === 'DISPONIBLE' &&
+                              !r.dada_de_baja &&
+                              Number(r.cantidad ?? 1) > 0
+                          ).length
+                      );
+                      const faltan = [];
+                      if (!est.id_operador) faltan.push('operador');
+                      if (brigDisp < 1) faltan.push('brigada activa');
+                      if (uniDisp < 1) faltan.push('unidad');
+                      if (recDisp < 1) faltan.push('recurso');
+                      const listaParaAsignar = faltan.length === 0;
+
+                      return (
+                        <div key={est.id_estacion} className="inc-assign-station-row">
+                          <div className="inc-assign-station-info">
+                            <strong>
+                              <Icono nombre="estacion" tamano={14} /> {est.nombre}
+                            </strong>
+                            <small>
+                              {est.distanciaKm != null ? `~${est.distanciaKm} km · ` : ''}
+                              {brigDisp} brig. · {uniDisp} unid. · {recDisp} rec.
+                            </small>
+                            {!listaParaAsignar && (
+                              <span className="inc-assign-station-missing">
+                                Falta configurar: {faltan.join(', ')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="item-actions">
+                            {listaParaAsignar && onAsignarEstacion ? (
+                              <button
+                                type="button"
+                                className="inc-btn-nearest-orange"
+                                onClick={() =>
+                                  onAsignarEstacion(
+                                    incidente.id_incidente,
+                                    est.id_estacion,
+                                    est.nombre
+                                  )
+                                }
+                                disabled={loading}
+                              >
+                                + Asignar al incidente
+                              </button>
+                            ) : (
+                              onAbrirEstacion && (
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  onClick={() =>
+                                    onAbrirEstacion(est.id_estacion, incidente.id_incidente)
+                                  }
+                                  disabled={loading}
+                                >
+                                  Configurar estación ↗
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          ) : puedeDespacharBrigadas && incidente.estado !== 'CERRADO' ? (() => {
+            const estacionesConBrigadas = estacionesVisibles.filter((est) =>
               brigadasDisponibles.some((b) => b.id_estacion === est.id_estacion)
             );
 
             if (estacionesConBrigadas.length === 0 || brigadasDisponibles.length === 0) {
               return (
                 <div className="inc-empty-filter">
-                  <span>Sin brigadas disponibles en estaciones para despachar.</span>
+                  <span>Sin brigadas disponibles en estaciones asignadas para despachar.</span>
                   {onIrABrigadas && (
                     <button
                       type="button"
@@ -1457,9 +1618,11 @@ export function IncidenteDetallePanel({
             </div>
             );
           })() : (
-            <p className="empty-text">
-              Incidente cerrado — no se permiten nuevos despachos.
-            </p>
+            incidente.estado === 'CERRADO' && (
+              <p className="empty-text">
+                Incidente cerrado — no se permiten nuevos despachos.
+              </p>
+            )
           )}
         </div>
         )}
@@ -1473,7 +1636,36 @@ export function IncidenteDetallePanel({
                   Detalle de cada brigada enviada junto con sus unidades móviles y recursos asignados.
                 </p>
               </div>
+              <StatusBadge value={incidente.estado} />
             </div>
+
+            {esOperadorOAdmin && !estaCerrado && (() => {
+              const transOperativas = siguientesEstados.filter((est) => est !== 'CERRADO');
+              if (transOperativas.length === 0) return null;
+              return (
+                <div className="inc-dispatch-state-bar">
+                  <div className="inc-dispatch-state-copy">
+                    <strong>Control del incendio en terreno</strong>
+                    <small>
+                      Marca el incidente como controlado o extinguido antes de pasar a redactar el Informe Final.
+                    </small>
+                  </div>
+                  <div className="inc-dispatch-state-actions">
+                    {transOperativas.map((est) => (
+                      <button
+                        key={est}
+                        type="button"
+                        className={est === 'EXTINGUIDO' ? 'inc-btn-nearest-orange' : 'btn-secondary'}
+                        onClick={() => onCambiarEstadoIncidente(incidente.id_incidente, est)}
+                        disabled={loading}
+                      >
+                        {ETIQUETA_TRANSICION[est] || est}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {estacionesOrdenadas.length > 0 && onAbrirEstacion && (
               <div className="inc-estaciones-chips">
@@ -1635,8 +1827,8 @@ export function IncidenteDetallePanel({
                 const liberada = b.estado_asignacion === 'LIBERADA';
                 const estAsig = estadoAsignacion(b.estado_asignacion);
                 const esJefeAqui =
-                  Boolean(authPersonaId) &&
-                  meta?.jefe_cuadrilla_id === authPersonaId;
+                  Boolean(idPersonaAuth) &&
+                  Number(meta?.jefe_cuadrilla_id) === Number(idPersonaAuth);
 
                 const unidadesLlevadas = unidadesAsignadas.filter((u) => {
                   const ok = itemPerteneceABrigada(u, b, meta);
@@ -1748,6 +1940,38 @@ export function IncidenteDetallePanel({
 
               return (
                 <div className="list-stack">
+                  {estacionesVisibles.length > 0 && onAbrirEstacion && (
+                    <div className="inc-estaciones-chips">
+                      {estacionesVisibles.map((est) => {
+                        const dispU = Number(
+                          est.unidades_disponibles ??
+                            (est.unidades || []).filter(
+                              (u) => u.estado === 'DISPONIBLE' && !u.dada_de_baja
+                            ).length
+                        );
+                        const asignada = (est.incidentes_asignados || []).some(
+                          (id) => Number(id) === Number(incidente.id_incidente)
+                        );
+                        return (
+                          <button
+                            key={est.id_estacion}
+                            type="button"
+                            className="inc-estacion-chip"
+                            onClick={() => onAbrirEstacion(est.id_estacion, incidente.id_incidente)}
+                            title={`Ver ficha de ${est.nombre}${asignada ? ' (asignada a este incidente)' : ''}`}
+                          >
+                            <Icono nombre="estacion" tamano={14} />
+                            <span>{est.nombre}{asignada ? ' · asignada' : ''}</span>
+                            <small>
+                              {est.distanciaKm != null ? `~${est.distanciaKm} km · ` : ''}
+                              {dispU} en base
+                            </small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {brigadas.length === 0 ? (
                     <p className="empty-text">Sin brigadas despachadas todavía.</p>
                   ) : (
@@ -1774,7 +1998,9 @@ export function IncidenteDetallePanel({
       {!esCiudadano && (
         <div className="inc-tab-next-bar">
           <span className="inc-subpanel-hint">
-            Paso 1 completado: una vez despachada la brigada y sus recursos, registra el informe en campo.
+            {incidente.estado === 'EXTINGUIDO' || incidente.estado === 'CONTROLADO'
+              ? `Incidente en estado ${incidente.estado}: ya puedes redactar los informes y consolidar el Informe Final.`
+              : 'Cuando las brigadas controlen o extingan el incendio, continúa a informes y evaluación de daños.'}
           </span>
           <button
             type="button"
@@ -1892,30 +2118,24 @@ export function IncidenteDetallePanel({
               </article>
             )}
 
-            {!estaCerrado && (!esOperadorOAdmin || !informeFinal || editandoInformeFinal) && (
+            {!estaCerrado && esBombero && !bomberoParticipoEnIncidente && (
+              <div className="inc-locked-banner">
+                Solo los bomberos pertenecientes a una brigada asignada a este incidente pueden registrar informes y reportes de daños en campo.
+              </div>
+            )}
+
+            {!estaCerrado &&
+              ((esOperadorOAdmin && (!informeFinal || editandoInformeFinal)) ||
+                (esBombero && bomberoParticipoEnIncidente)) && (
               <form className="form-stack inc-informe-form" onSubmit={handleCrearInforme}>
-                {bomberoBloqueado ? (
-                  <div className="inc-bombero-chip">
-                    <span>Reportando en sesión como:</span>
-                    <strong>{bomberoAutenticadoNombre}</strong>
-                  </div>
-                ) : (
-                  <div className="inc-field-group">
-                    <label className="inc-field-label">Bombero responsable *</label>
-                    <select
-                      value={idBombero}
-                      onChange={(e) => setIdBombero(e.target.value)}
-                      required
-                    >
-                      <option value="">Seleccionar bombero responsable *</option>
-                      {listaBomberos.map((p) => (
-                        <option key={p.id_persona} value={p.id_persona}>
-                          {p.nombre_completo} (#{p.id_persona})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div className="inc-bombero-chip">
+                  <span>
+                    {esOperadorOAdmin
+                      ? 'Emitiendo Informe Final en sesión como:'
+                      : 'Reportando en sesión como:'}
+                  </span>
+                  <strong>{bomberoAutenticadoNombre}</strong>
+                </div>
 
                 <div className="inc-field-group">
                   <label className="inc-field-label">Plantillas rápidas</label>
@@ -2013,56 +2233,65 @@ export function IncidenteDetallePanel({
                   )}
                 </div>
 
-                {esOperadorOAdmin && (
-                  <>
-                    <label className="checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={incluirDanosEnInforme}
-                        onChange={(e) => setIncluirDanosEnInforme(e.target.checked)}
-                      />
-                      <span>
-                        Incluir evaluación de daños en este informe
-                      </span>
-                    </label>
-
-                    {incluirDanosEnInforme && (
-                      <div className="embedded-danos">
-                        <input
-                          type="text"
-                          placeholder="Tipo de daño *"
-                          value={tipoDanoInf}
-                          onChange={(e) => setTipoDanoInf(e.target.value)}
-                          required
-                        />
-                        <select
-                          value={nivelDanoInf}
-                          onChange={(e) => setNivelDanoInf(e.target.value)}
-                        >
-                          {NIVELES_DANO.map((n) => (
-                            <option key={n} value={n}>
-                              Nivel: {n}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          placeholder="Costo estimado"
-                          value={costoEstimadoInf}
-                          onChange={(e) => setCostoEstimadoInf(e.target.value)}
-                        />
-                        <input
-                          type="text"
-                          placeholder="Descripción del daño"
-                          value={descDanoInf}
-                          onChange={(e) => setDescDanoInf(e.target.value)}
-                        />
-                      </div>
+                <div className="embedded-danos inc-embedded-danos-box">
+                  <div className="inc-embedded-danos-head">
+                    <strong>
+                      {esOperadorOAdmin
+                        ? 'Evaluación de daños consolidada (obligatoria) *'
+                        : 'Daños observados en campo (opcional)'}
+                    </strong>
+                    {esOperadorOAdmin && informesCampoConDanos.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-xs"
+                        onClick={consolidarDanosDesdeBomberos}
+                        disabled={loading}
+                      >
+                        ↙ Consolidar desde {informesCampoConDanos.length} reporte(s) de bomberos
+                      </button>
                     )}
-                  </>
-                )}
+                  </div>
+                  {esOperadorOAdmin && informesCampoConDanos.length === 0 && (
+                    <span className="inc-subpanel-hint">
+                      Aún no hay evaluaciones de daños enviadas por bomberos en campo; puedes consolidarla manualmente.
+                    </span>
+                  )}
+                  <input
+                    type="text"
+                    placeholder={
+                      esOperadorOAdmin
+                        ? 'Tipo de daño consolidado * (ej. Bosque nativo, pastizal)'
+                        : 'Tipo de daño observado (ej. Pastizal seco, cercado)'
+                    }
+                    value={tipoDanoInf}
+                    onChange={(e) => setTipoDanoInf(e.target.value)}
+                    required={esOperadorOAdmin}
+                  />
+                  <select
+                    value={nivelDanoInf}
+                    onChange={(e) => setNivelDanoInf(e.target.value)}
+                  >
+                    {NIVELES_DANO.map((n) => (
+                      <option key={n} value={n}>
+                        Nivel: {n}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Costo estimado (Bs.)"
+                    value={costoEstimadoInf}
+                    onChange={(e) => setCostoEstimadoInf(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Descripción / área afectada"
+                    value={descDanoInf}
+                    onChange={(e) => setDescDanoInf(e.target.value)}
+                  />
+                </div>
 
                 <div className="inc-informe-submit-row">
                   <button type="submit" disabled={loading}>
@@ -2127,6 +2356,23 @@ export function IncidenteDetallePanel({
                           <strong>Obs.:</strong> {inf.observaciones}
                         </p>
                       )}
+                      {inf.danos_campo && inf.danos_campo.tipo_dano && (
+                        <div className="inc-danos-campo-card">
+                          <div className="inc-danos-campo-head">
+                            <strong>📋 Daños reportados en campo:</strong>
+                            <StatusBadge value={inf.danos_campo.nivel_dano || 'MODERADO'} />
+                          </div>
+                          <span>
+                            <strong>Tipo:</strong> {inf.danos_campo.tipo_dano}
+                            {' · '}
+                            <strong>Costo est.:</strong> Bs.{' '}
+                            {Number(inf.danos_campo.costo_estimado || 0).toLocaleString()}
+                          </span>
+                          {inf.danos_campo.descripcion && (
+                            <small>{inf.danos_campo.descripcion}</small>
+                          )}
+                        </div>
+                      )}
                       {inf.evidencia && (
                         <div className="evidence-inline">
                           {!esImg && (
@@ -2164,9 +2410,9 @@ export function IncidenteDetallePanel({
           <div className="subpanel">
             <div className="inc-dispatch-head">
               <div>
-                <h3>Evaluación de Daños</h3>
+                <h3>Evaluación de Daños Consolidada</h3>
                 <p className="inc-subpanel-hint">
-                  Consolida afectación ambiental, infraestructura y costo estimado.
+                  Resumen oficial de afectación ambiental, infraestructura y costo estimado.
                 </p>
               </div>
               {evaluacion && (
@@ -2174,88 +2420,46 @@ export function IncidenteDetallePanel({
               )}
             </div>
 
-            {evaluacion && !estaCerrado && esOperadorOAdmin && (
-              <div className="inc-danos-summary">
-                <span><strong>Registrado:</strong> {evaluacion.tipo_dano}</span>
-                <span><strong>Costo:</strong> Bs. {Number(evaluacion.costo_estimado || 0).toLocaleString()}</span>
+            {evaluacion ? (
+              <div className="inc-locked-summary">
+                <span>
+                  <strong>Tipo:</strong> {evaluacion.tipo_dano}
+                </span>
+                <span>
+                  <strong>Nivel:</strong> <StatusBadge value={evaluacion.nivel_dano} />
+                </span>
+                <span>
+                  <strong>Costo estimado:</strong> Bs.{' '}
+                  {Number(evaluacion.costo_estimado || 0).toLocaleString()}
+                </span>
+                {evaluacion.descripcion && (
+                  <span>
+                    <strong>Detalle:</strong> {evaluacion.descripcion}
+                  </span>
+                )}
+                {!estaCerrado && esOperadorOAdmin && informeFinal && !editandoInformeFinal && (
+                  <div className="inc-informe-final-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={iniciarEdicionInformeFinal}
+                      disabled={loading}
+                    >
+                      ✏️ Editar en el Informe Final
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-
-            {estaCerrado || !esOperadorOAdmin ? (
-              evaluacion ? (
-                <div className="inc-locked-summary">
-                  <span>
-                    <strong>Tipo:</strong> {evaluacion.tipo_dano}
-                  </span>
-                  <span>
-                    <strong>Nivel:</strong> <StatusBadge value={evaluacion.nivel_dano} />
-                  </span>
-                  <span>
-                    <strong>Costo estimado:</strong> Bs.{' '}
-                    {Number(evaluacion.costo_estimado || 0).toLocaleString()}
-                  </span>
-                  {evaluacion.descripcion && (
-                    <span>
-                      <strong>Detalle:</strong> {evaluacion.descripcion}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <p className="empty-text">
-                  {estaCerrado
-                    ? 'Sin evaluación de daños registrada (expediente cerrado).'
-                    : 'Pendiente de consolidación por el operador o administrador.'}
-                </p>
-              )
             ) : (
-              <form className="form-stack inc-danos-grid" onSubmit={handleEvaluacion}>
-                <div className="inc-field-group">
-                  <label className="inc-field-label">Tipo de daño *</label>
-                  <input
-                    type="text"
-                    placeholder="Ej. Bosque nativo, pastizal, vivienda..."
-                    value={tipoDano}
-                    onChange={(e) => setTipoDano(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="inc-danos-row">
-                  <div className="inc-field-group">
-                    <label className="inc-field-label">Nivel de impacto</label>
-                    <select value={nivelDano} onChange={(e) => setNivelDano(e.target.value)}>
-                      {NIVELES_DANO.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="inc-field-group">
-                    <label className="inc-field-label">Costo estimado (Bs.)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={costoEstimado}
-                      onChange={(e) => setCostoEstimado(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div className="inc-field-group">
-                  <label className="inc-field-label">Descripción / área afectada</label>
-                  <textarea
-                    rows={2}
-                    className="inc-textarea"
-                    placeholder="Hectáreas estimadas, bienes afectados o detalle técnico..."
-                    value={descDano}
-                    onChange={(e) => setDescDano(e.target.value)}
-                  />
-                </div>
-                <button type="submit" disabled={loading}>
-                  {evaluacion ? 'Actualizar Evaluación' : 'Registrar Evaluación'}
-                </button>
-              </form>
+              <p className="empty-text">
+                {estaCerrado
+                  ? 'Sin evaluación de daños registrada (expediente cerrado).'
+                  : esOperadorOAdmin
+                    ? informesCampoConDanos.length > 0
+                      ? `Hay ${informesCampoConDanos.length} reporte(s) de daños de bomberos listos para consolidar en el Informe Final.`
+                      : 'Se registrará de forma obligatoria al emitir el Informe Final de Operación.'
+                    : 'Pendiente de consolidación por el operador o administrador en el Informe Final.'}
+              </p>
             )}
           </div>
         </div>

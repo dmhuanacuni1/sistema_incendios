@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app import create_app
 from app.config.database import db
-from app.models.estacion import Estacion
+from app.models.estacion import Estacion, Recurso, Unidad
 from app.models.gestion_recursos import EstacionIncidente
 from app.models.referencias import (
     AlertaPreventivaRef,
@@ -1125,19 +1125,53 @@ class IncidentesModuleTestCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 201)
         id_inc = resp.get_json()["data"]["id_incidente"]
 
-        # 0. Un BOMBERO registra un informe parcial de campo (es_final=False)
+        # 0a. Un bombero NO asignado al incidente es rechazado si se valida participación
+        r_no_part = self.client.post(
+            f"/api/incidentes/{id_inc}/informes",
+            json={
+                "id_bombero": 3,
+                "acciones": "Intento sin participar",
+                "es_final": False,
+                "_validar_participacion_bombero": True,
+            },
+        )
+        self.assertEqual(r_no_part.status_code, 403)
+
+        # 0b. Un BOMBERO participante registra un informe parcial de campo con danos_campo
         r_campo = self.client.post(
             f"/api/incidentes/{id_inc}/informes",
             json={
                 "id_bombero": 3,
                 "acciones": "Contención inicial en flanco sur",
+                "observaciones": "Viento moderado del oeste",
                 "es_final": False,
+                "danos_campo": {
+                    "tipo_dano": "Pastizal seco",
+                    "nivel_dano": "MODERADO",
+                    "costo_estimado": 4500.0,
+                    "descripcion": "2 hectáreas afectadas",
+                },
             },
         )
         self.assertEqual(r_campo.status_code, 201)
-        self.assertFalse(r_campo.get_json()["data"]["es_final"])
+        d_campo = r_campo.get_json()["data"]
+        self.assertFalse(d_campo["es_final"])
+        self.assertEqual(d_campo["observaciones"], "Viento moderado del oeste")
+        self.assertEqual(d_campo["danos_campo"]["tipo_dano"], "Pastizal seco")
+        self.assertEqual(d_campo["danos_campo"]["costo_estimado"], 4500.0)
 
-        # 1. Al registrar informe como OPERADOR/ADMIN se marca automáticamente es_final=True
+        # 1a. El Informe Final exige evaluación de daños consolidada obligatoria
+        r_sin_danos = self.client.post(
+            f"/api/incidentes/{id_inc}/informes",
+            json={
+                "id_bombero": 2,
+                "acciones": "Informe final sin daños",
+                "es_final": True,
+            },
+        )
+        self.assertEqual(r_sin_danos.status_code, 400)
+
+        # 1b. Al registrar Informe Final con evaluacion_danos consolida ambos en una transacción
         r_creado = self.client.post(
             f"/api/incidentes/{id_inc}/informes",
             json={
@@ -1145,16 +1179,28 @@ class IncidentesModuleTestCase(unittest.TestCase):
                 "acciones": "Consolidación preliminar de líneas de defensa",
                 "observaciones": "Sin reactivación en flanco norte",
                 "es_final": True,
+                "evaluacion_danos": {
+                    "tipo_dano": "Pastizal seco",
+                    "nivel_dano": "MODERADO",
+                    "costo_estimado": 4500.0,
+                    "descripcion": "Consolidado desde campo",
+                },
             },
         )
         self.assertEqual(r_creado.status_code, 201)
         inf = r_creado.get_json()["data"]
         self.assertTrue(inf["es_final"])
+        self.assertEqual(inf["observaciones"], "Sin reactivación en flanco norte")
 
         # 2. No permite crear un segundo informe final para el mismo incidente
         r_dup = self.client.post(
             f"/api/incidentes/{id_inc}/informes",
-            json={"id_bombero": 2, "acciones": "Segundo intento", "es_final": True},
+            json={
+                "id_bombero": 2,
+                "acciones": "Segundo intento",
+                "es_final": True,
+                "evaluacion_danos": {"tipo_dano": "Otro", "nivel_dano": "LEVE"},
+            },
         )
         self.assertEqual(r_dup.status_code, 409)
 
@@ -1164,6 +1210,11 @@ class IncidentesModuleTestCase(unittest.TestCase):
             json={
                 "acciones": "Liquidación total y enfriamiento de perímetro",
                 "observaciones": "Perímetro asegurado",
+                "evaluacion_danos": {
+                    "tipo_dano": "Pastizal seco y cercado",
+                    "nivel_dano": "SEVERO",
+                    "costo_estimado": 6200.0,
+                },
             },
         )
         self.assertEqual(r_edit.status_code, 200)
@@ -1185,6 +1236,83 @@ class IncidentesModuleTestCase(unittest.TestCase):
             json={"acciones": "Intento fuera de tiempo"},
         )
         self.assertEqual(r_post_cierre.status_code, 409)
+
+    def test_liberar_brigada_retorna_unidades_y_recursos_llevados(self) -> None:
+        resp = self.client.post(
+            "/api/incidentes",
+            json={"ubicacion": "Parque Tunari Sur", "gravedad": "ALTA"},
+        )
+        self.assertEqual(resp.status_code, 201)
+        id_inc = resp.get_json()["data"]["id_incidente"]
+
+        self._asignar_estacion(id_inc, 1)
+        b2 = db.session.get(BrigadaRef, 2)
+        b2.estado = "ACTIVA"
+        db.session.commit()
+
+        # Asignar brigadas 1 y 2 al incidente
+        r1 = self.client.post(
+            f"/api/incidentes/{id_inc}/brigadas", json={"id_brigada": 1}
+        )
+        r2 = self.client.post(
+            f"/api/incidentes/{id_inc}/brigadas", json={"id_brigada": 2}
+        )
+        self.assertEqual(r1.status_code, 201)
+        self.assertEqual(r2.status_code, 201)
+
+        u_solo = Unidad(
+            codigo="T-01",
+            tipo="Autobomba",
+            estado="EN_MISION",
+            motivo_estado=f"Despachada a Incidente #{id_inc} [Brigadas: 1] — Parque",
+            id_estacion=1,
+            id_administrador=1,
+        )
+        u_comp = Unidad(
+            codigo="T-02",
+            tipo="Cisterna",
+            estado="EN_MISION",
+            motivo_estado=f"Despachada a Incidente #{id_inc} [Brigadas: 1,2] — Parque",
+            id_estacion=1,
+            id_administrador=1,
+        )
+        r_solo = Recurso(
+            codigo="EQ-T1",
+            nombre="Mochila 20L",
+            tipo_recurso="equipo",
+            cantidad=5,
+            estado="EN_USO",
+            motivo_estado=f"Asignado a Incidente #{id_inc} [Brigadas: 1] — Parque",
+            id_estacion=1,
+            id_administrador=1,
+        )
+        db.session.add_all([u_solo, u_comp, r_solo])
+        db.session.commit()
+
+        # Al liberar Brigada 1: u_solo y r_solo vuelven a DISPONIBLE; u_comp sigue EN_MISION con [Brigadas: 2]
+        lib1 = self.client.patch(
+            f"/api/incidentes/{id_inc}/brigadas/1/estado",
+            json={"estado_asignacion": "LIBERADA"},
+        )
+        self.assertEqual(lib1.status_code, 200)
+
+        db.session.refresh(u_solo)
+        db.session.refresh(u_comp)
+        db.session.refresh(r_solo)
+        self.assertEqual(u_solo.estado, "DISPONIBLE")
+        self.assertEqual(r_solo.estado, "DISPONIBLE")
+        self.assertEqual(u_comp.estado, "EN_MISION")
+        self.assertIn("[Brigadas: 2]", u_comp.motivo_estado)
+
+        # Al liberar Brigada 2: u_comp también vuelve a DISPONIBLE
+        lib2 = self.client.patch(
+            f"/api/incidentes/{id_inc}/brigadas/2/estado",
+            json={"estado_asignacion": "LIBERADA"},
+        )
+        self.assertEqual(lib2.status_code, 200)
+
+        db.session.refresh(u_comp)
+        self.assertEqual(u_comp.estado, "DISPONIBLE")
 
 
 if __name__ == "__main__":

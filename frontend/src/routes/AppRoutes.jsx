@@ -19,7 +19,7 @@ const ROLES_OPERATIVOS = ["ADMINISTRADOR", "OPERADOR", "BOMBERO"];
 function Inicio() {
   const { usuario, cargando } = useAuth();
   if (cargando) return <PantallaCarga />;
-  return <Navigate to={usuario ? "/dashboard" : "/login"} replace />;
+  return <Navigate to={usuario ? "/dashboard" : "/incidentes"} replace />;
 }
 
 function RutaPrivada({ children, soloAdmin = false, roles = null }) {

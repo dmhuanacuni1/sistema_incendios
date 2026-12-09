@@ -96,7 +96,7 @@ function getBrowserGps() {
           accuracy: Math.round(pos.coords.accuracy || 0),
         }),
       (err) => reject(new Error(err.message || 'No se pudo obtener ubicación GPS')),
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
   });
 }
@@ -178,21 +178,25 @@ export function CiudadanoPortal({
   async function handleClickReportar() {
     setGpsBusy(true);
     setGpsFallback(false);
-    setGpsNotice('Obteniendo tu ubicación...');
-    let coords = pickedPoint;
-    if (!coords) {
-      try {
-        const gps = await getBrowserGps();
-        coords = { lat: gps.lat, lng: gps.lng };
-        setGpsFallback(false);
-        setGpsNotice('');
-      } catch {
-        coords = { lat: -17.314, lng: -66.181 };
-        setGpsFallback(true);
-        setGpsNotice(
-          'No pudimos obtener tu ubicación exacta; se envió una ubicación aproximada.'
-        );
-      }
+    setGpsNotice('Obteniendo tu ubicación actual...');
+    let coords = null;
+    try {
+      const gps = await getBrowserGps();
+      coords = { lat: gps.lat, lng: gps.lng };
+      const bajaPrecision = gps.accuracy > 1000;
+      setGpsFallback(false);
+      setGpsNotice(
+        bajaPrecision
+          ? `Ubicación aproximada detectada por red (±${gps.accuracy} m). Verifica si corresponde al lugar del incendio o usa "Otra ubicación" en el mapa.`
+          : ''
+      );
+      onGpsCaptured?.(coords);
+    } catch {
+      coords = { lat: -17.314, lng: -66.181 };
+      setGpsFallback(true);
+      setGpsNotice(
+        'No pudimos obtener tu ubicación exacta; se envió una ubicación aproximada.'
+      );
       onGpsCaptured?.(coords);
     }
 
@@ -512,6 +516,11 @@ export function CiudadanoPortal({
           {gpsFallback && !esDescartado && (
             <div className="alert-warn citizen-inline-warn">
               No pudimos obtener tu ubicación exacta. Describe la referencia del lugar en el Paso 3 o inicia un nuevo reporte marcando el punto en el mapa.
+            </div>
+          )}
+          {!gpsFallback && gpsNotice && !esDescartado && (
+            <div className="alert-warn citizen-inline-warn">
+              {gpsNotice}
             </div>
           )}
 

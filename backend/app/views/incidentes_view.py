@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
+import json
+import re
 from typing import Any
 
 from app.models.aviso_incendio import AvisoIncendio
@@ -89,6 +91,7 @@ def serialize_incidente_brigada(asignacion: IncidenteBrigada) -> dict[str, Any]:
 
 
 MARCADOR_INFORME_FINAL = "[INFORME_FINAL]"
+_MARCADOR_DANOS_CAMPO_RE = re.compile(r"\[DANOS_CAMPO:(\{.*?\})\]", re.DOTALL)
 
 
 def es_informe_final(informe: InformeBombero) -> bool:
@@ -97,15 +100,29 @@ def es_informe_final(informe: InformeBombero) -> bool:
     return obs.startswith(MARCADOR_INFORME_FINAL)
 
 
+def extraer_danos_campo(observaciones: str | None) -> dict[str, Any] | None:
+    """Extrae el bloque estructurado [DANOS_CAMPO:{...}] si fue reportado por un bombero."""
+    if not observaciones:
+        return None
+    m = _MARCADOR_DANOS_CAMPO_RE.search(observaciones)
+    if not m:
+        return None
+    try:
+        parsed = json.loads(m.group(1))
+        return parsed if isinstance(parsed, dict) else None
+    except (ValueError, TypeError):
+        return None
+
+
 def limpiar_observaciones_informe(observaciones: str | None) -> str | None:
-    """Elimina el marcador interno [INFORME_FINAL] antes de exponer observaciones."""
+    """Elimina marcadores internos ([INFORME_FINAL], [DANOS_CAMPO:...]) antes de exponer texto."""
     if observaciones is None:
         return None
-    texto = observaciones.lstrip()
+    texto = _MARCADOR_DANOS_CAMPO_RE.sub("", observaciones).lstrip()
     if texto.startswith(MARCADOR_INFORME_FINAL):
-        resto = texto[len(MARCADOR_INFORME_FINAL) :].lstrip(" \t\r\n")
-        return resto or None
-    return observaciones
+        texto = texto[len(MARCADOR_INFORME_FINAL) :]
+    limpio = texto.strip()
+    return limpio or None
 
 
 def serialize_informe_bombero(informe: InformeBombero) -> dict[str, Any]:
@@ -119,6 +136,7 @@ def serialize_informe_bombero(informe: InformeBombero) -> dict[str, Any]:
         "observaciones": limpiar_observaciones_informe(informe.observaciones),
         "evidencia": informe.evidencia,
         "es_final": es_informe_final(informe),
+        "danos_campo": extraer_danos_campo(informe.observaciones),
         "created_at": _iso(informe.created_at),
     }
 

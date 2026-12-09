@@ -1,12 +1,14 @@
 """Servicio de negocio para despacho y seguimiento de brigadas en incidentes."""
 
+from datetime import datetime, timezone
+import re
 from typing import Any
 
 from sqlalchemy import text
 
 from app.config.database import db
 from app.middleware.error_handler import ConflictError, NotFoundError
-from app.models.estacion import Estacion
+from app.models.estacion import Estacion, Recurso, Unidad
 from app.models.gestion_recursos import EstacionIncidente
 from app.models.incidente import Incidente
 from app.models.incidente_brigada import (
@@ -35,6 +37,92 @@ TRANSICIONES_ASIGNACION: dict[str, set[str]] = {
     "EN_SITIO": {"LIBERADA"},
     "LIBERADA": set(),
 }
+
+
+_TAG_BRIGADAS_RE = re.compile(r"\[Brigadas:\s*([0-9,\s]+)\]", re.IGNORECASE)
+
+
+def _liberar_recursos_de_brigada(
+    id_incidente: int, id_brigada: int
+) -> tuple[int, int]:
+    """Retorna a DISPONIBLE unidades y recursos vinculados a la brigada liberada."""
+    marca_incidente = f"Incidente #{id_incidente}"
+    brigada = db.session.get(BrigadaRef, id_brigada)
+    id_estacion_brigada = brigada.id_estacion if brigada is not None else None
+
+    activas_incidente = (
+        IncidenteBrigada.query.filter_by(id_incidente=id_incidente)
+        .filter(
+            IncidenteBrigada.estado_asignacion != "LIBERADA",
+            IncidenteBrigada.id_brigada != id_brigada,
+        )
+        .all()
+    )
+    ids_otras_activas = {a.id_brigada for a in activas_incidente}
+    otras_en_misma_estacion = False
+    if id_estacion_brigada is not None and ids_otras_activas:
+        otras_en_misma_estacion = (
+            BrigadaRef.query.filter(
+                BrigadaRef.id_brigada.in_(ids_otras_activas),
+                BrigadaRef.id_estacion == id_estacion_brigada,
+            ).first()
+            is not None
+        )
+
+    ahora = datetime.now(timezone.utc)
+
+    def procesar_items(items: list[Any], estado_en_uso: str, prefijo_retorno: str) -> int:
+        liberados = 0
+        for item in items:
+            if getattr(item, "estado", None) != estado_en_uso:
+                continue
+            motivo = str(getattr(item, "motivo_estado", "") or "")
+            if marca_incidente not in motivo:
+                continue
+
+            match = _TAG_BRIGADAS_RE.search(motivo)
+            if match is not None:
+                ids_tag = [
+                    int(x.strip())
+                    for x in match.group(1).split(",")
+                    if x.strip().isdigit()
+                ]
+                if id_brigada not in ids_tag:
+                    continue
+                restantes_activas = [
+                    bid for bid in ids_tag if bid in ids_otras_activas
+                ]
+                if restantes_activas:
+                    nuevo_tag = f"[Brigadas: {','.join(str(x) for x in restantes_activas)}]"
+                    item.motivo_estado = _TAG_BRIGADAS_RE.sub(nuevo_tag, motivo)
+                    continue
+            else:
+                if (
+                    id_estacion_brigada is None
+                    or getattr(item, "id_estacion", None) != id_estacion_brigada
+                    or otras_en_misma_estacion
+                ):
+                    continue
+
+            item.estado = "DISPONIBLE"
+            item.motivo_estado = f"{prefijo_retorno} (Brigada #{id_brigada} liberada en {marca_incidente})"
+            if hasattr(item, "updated_at"):
+                item.updated_at = ahora
+            liberados += 1
+        return liberados
+
+    unidades = Unidad.query.filter(
+        Unidad.estado == "EN_MISION",
+        Unidad.motivo_estado.like(f"%{marca_incidente}%"),
+    ).all()
+    recursos = Recurso.query.filter(
+        Recurso.estado == "EN_USO",
+        Recurso.motivo_estado.like(f"%{marca_incidente}%"),
+    ).all()
+
+    u_lib = procesar_items(unidades, "EN_MISION", "Retornó a base")
+    r_lib = procesar_items(recursos, "EN_USO", "Liberado")
+    return u_lib, r_lib
 
 
 class DespachoBrigadaService:
@@ -232,6 +320,7 @@ class DespachoBrigadaService:
         asignacion.estado_asignacion = nuevo_estado
         if nuevo_estado == "LIBERADA":
             self._sincronizar_estado_brigada_al_liberar(id_brigada, id_incidente)
+            _liberar_recursos_de_brigada(id_incidente, id_brigada)
         db.session.commit()
         return asignacion
 
