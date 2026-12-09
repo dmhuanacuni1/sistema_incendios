@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import AppLayout from "../../components/layout/AppLayout";
 import Icono from "../../components/layout/IconosVigia";
+import ModalFlujoAlerta from "../../components/alertas/ModalFlujoAlerta";
 import { obtenerHistorial } from "../../services/alertasService";
 import { useAuth } from "../../hooks/useAuth";
 import { useOperacion } from "../../context/OperacionContext";
@@ -23,6 +24,7 @@ export default function HistorialAlertasPage() {
   
   // Estados para el Modal (solo Admin/Operador)
   const [alertaSeleccionada, setAlertaSeleccionada] = useState(null);
+  const [flujo, setFlujo] = useState(null);
   const [zonas, setZonas] = useState([]);
   const [incidentesActivos, setIncidentesActivos] = useState([]);
   const [procesando, setProcesando] = useState(false);
@@ -289,7 +291,6 @@ export default function HistorialAlertasPage() {
 
                         {!esBombero && <td style={{ padding: "16px 20px", fontSize: "14px", color: "#374151" }}>{item.tipo}</td>}
                         
-                        {/* TEXTO MODIFICADO PARA QUE SE LEA COMPLETO */}
                         <td style={{ padding: "16px 20px", fontSize: "14px", color: "#4B5563", maxWidth: "300px", whiteSpace: "normal", wordBreak: "break-word" }}>
                           {item.mensaje}
                         </td>
@@ -315,6 +316,16 @@ export default function HistorialAlertasPage() {
                         
                         {!esBombero && (
                           <td style={{ padding: "16px 20px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            <button
+                              onClick={() => setFlujo(item)}
+                              style={{
+                                padding: "6px 12px", borderRadius: "6px", backgroundColor: "#E5E7EB",
+                                color: "#111827", border: "none", fontSize: "12px",
+                                fontWeight: "600", cursor: "pointer", marginRight: "6px"
+                              }}
+                            >
+                              Vincular
+                            </button>
                             <button 
                               onClick={() => handleGestionar(item)}
                               style={{ 
@@ -349,6 +360,14 @@ export default function HistorialAlertasPage() {
           onConfirmarAbrir={handleConfirmarAbrir}
           onConfirmarSoloVerificar={handleConfirmarSoloVerificar}
           onVincularExistente={handleVincularExistente}
+        />
+      )}
+
+      {flujo && (
+        <ModalFlujoAlerta
+          alerta={flujo}
+          onCerrar={() => setFlujo(null)}
+          onGuardado={cargarDatos}
         />
       )}
     </AppLayout>

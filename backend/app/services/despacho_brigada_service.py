@@ -2,8 +2,12 @@
 
 from typing import Any
 
+from sqlalchemy import text
+
 from app.config.database import db
 from app.middleware.error_handler import ConflictError, NotFoundError
+from app.models.estacion import Estacion
+from app.models.gestion_recursos import EstacionIncidente
 from app.models.incidente import Incidente
 from app.models.incidente_brigada import (
     ESTADOS_ASIGNACION_BRIGADA,
@@ -14,6 +18,7 @@ from app.services.referencias_service import (
     ReferenciaValidatorProtocol,
     SQLAlchemyReferenciaValidator,
 )
+from app.utils import esquema_compat
 from app.utils.geo_utils import estimar_eta_min, extract_coordinates, haversine_km
 from app.utils.validators import require_positive_int, validate_enum
 
@@ -73,14 +78,94 @@ class DespachoBrigadaService:
             brigada.estado = "ACTIVA"
             brigada.motivo_estado = f"Liberada desde Incidente #{id_incidente_actual}"
 
+    def _es_operador(self, usuario) -> bool:
+        rol = getattr(getattr(usuario, "rol", None), "nombre_rol", None)
+        return rol == "OPERADOR"
+
+    def _estacion_del_operador(self, usuario):
+        """Estación activa a cargo del operador; None para administrador/pruebas."""
+        if not self._es_operador(usuario):
+            return None
+        esquema_compat.exigir_columna(
+            "estaciones", "id_operador", "Despacho de brigadas"
+        )
+        id_persona = getattr(getattr(usuario, "persona", None), "id_persona", None)
+        if id_persona is None:
+            raise ConflictError("Tu usuario no tiene una persona asociada como operador")
+        id_estacion = db.session.execute(
+            text(
+                "SELECT id_estacion FROM estaciones "
+                "WHERE id_operador = :id AND estado = 'ACTIVA' "
+                "ORDER BY id_estacion LIMIT 1"
+            ),
+            {"id": id_persona},
+        ).scalar_one_or_none()
+        if id_estacion is None:
+            raise ConflictError(
+                "Tu usuario no está asignado como operador de una estación activa"
+            )
+        return id_estacion
+
+    def _ids_estaciones_asignadas(self, id_incidente: int) -> set[int]:
+        esquema_compat.exigir_tabla(
+            "estacion_incidentes", "Despacho por estaciones asignadas"
+        )
+        filas = (
+            db.session.query(EstacionIncidente.id_estacion)
+            .filter(EstacionIncidente.id_incidente == id_incidente)
+            .all()
+        )
+        return {fila[0] for fila in filas}
+
+    def _exigir_estacion_asignada(self, id_incidente: int, id_estacion: int) -> None:
+        esquema_compat.exigir_tabla(
+            "estacion_incidentes", "Despacho de brigadas por operador"
+        )
+        vinculo = (
+            db.session.query(EstacionIncidente)
+            .filter_by(id_estacion=id_estacion, id_incidente=id_incidente)
+            .first()
+        )
+        if vinculo is not None:
+            return
+        estacion = db.session.get(Estacion, id_estacion)
+        nombre = estacion.nombre if estacion is not None else f"#{id_estacion}"
+        raise ConflictError(
+            f"La estación {nombre} todavía no está asignada a este incidente. "
+            "Pide al administrador que la asigne primero."
+        )
+
     def asignar_brigada(
-        self, id_incidente: int, data: dict[str, Any]
+        self, id_incidente: int, data: dict[str, Any], usuario=None
     ) -> IncidenteBrigada:
         incidente = self._asegurar_incidente(id_incidente)
         if incidente.estado == "CERRADO":
             raise ConflictError("No se pueden asignar brigadas a un incidente CERRADO")
 
         id_brigada = require_positive_int(data, "id_brigada")
+
+        # El operador despacha solo desde su estación; el administrador puede
+        # usar cualquier estación, pero el incidente debe tener al menos una
+        # asignada y la brigada debe pertenecer a una de ellas.
+        if self._es_operador(usuario):
+            id_estacion_operador = self._estacion_del_operador(usuario)
+            self._exigir_estacion_asignada(id_incidente, id_estacion_operador)
+            ids_permitidas = {id_estacion_operador}
+            mensaje_ajena = f"Solo puedes despachar brigadas de tu estación (id {id_estacion_operador})"
+        else:
+            ids_permitidas = self._ids_estaciones_asignadas(id_incidente)
+            if not ids_permitidas:
+                raise ConflictError(
+                    "El incidente todavía no tiene estaciones asignadas. "
+                    "Asigna una estación antes de despachar brigadas."
+                )
+            mensaje_ajena = (
+                "La brigada pertenece a una estación que no está asignada a este incidente"
+            )
+
+        brigada = db.session.get(BrigadaRef, id_brigada)
+        if brigada is not None and brigada.id_estacion not in ids_permitidas:
+            raise ConflictError(mensaje_ajena)
 
         asignacion_activa = (
             IncidenteBrigada.query.filter_by(id_brigada=id_brigada)
@@ -97,6 +182,26 @@ class DespachoBrigadaService:
             )
 
         self._referencias.asegurar_brigada_disponible(id_brigada)
+
+        # =====================================================================
+        # NUEVA VALIDACIÓN: Límite de brigadas permitidas según la gravedad
+        # =====================================================================
+        # Usamos el diccionario META_BRIGADAS_POR_GRAVEDAD que ya tienes definido arriba
+        meta_brigadas = META_BRIGADAS_POR_GRAVEDAD.get(incidente.gravedad, 1)
+        
+        # Contamos cuántas brigadas activas tiene el incidente actualmente
+        asignadas_actuales = (
+            IncidenteBrigada.query.filter_by(id_incidente=id_incidente)
+            .filter(IncidenteBrigada.estado_asignacion != "LIBERADA")
+            .count()
+        )
+
+        if asignadas_actuales >= meta_brigadas:
+            raise ConflictError(
+                f"El incidente tiene gravedad {incidente.gravedad}. "
+                f"El límite máximo es de {meta_brigadas} brigada(s) y ya cuenta con {asignadas_actuales} asignada(s)."
+            )
+        # =====================================================================
 
         estado_inicial = data.get("estado_asignacion", "ASIGNADA")
         validate_enum(estado_inicial, ESTADOS_ASIGNACION_BRIGADA, "estado_asignacion")
@@ -150,10 +255,22 @@ class DespachoBrigadaService:
         db.session.commit()
         return asignacion
 
-    def sugerir_despacho(self, id_incidente: int) -> dict[str, Any]:
-        """Sugiere brigadas y estaciones cercanas ordenadas por disponibilidad y distancia Haversine."""
+    def sugerir_despacho(
+        self, id_incidente: int, usuario=None
+    ) -> dict[str, Any]:
+        """Sugiere brigadas y estaciones asignadas al incidente, por disponibilidad.
+
+        El operador solo ve su estación; el administrador ve cualquiera de las
+        estaciones asignadas al incidente.
+        """
         incidente = self._asegurar_incidente(id_incidente)
         catalogos = self._referencias.listar_catalogos()
+        if self._es_operador(usuario):
+            id_estacion_operador = self._estacion_del_operador(usuario)
+            ids_permitidas = {id_estacion_operador}
+        else:
+            id_estacion_operador = None
+            ids_permitidas = self._ids_estaciones_asignadas(id_incidente)
 
         coords_inc = extract_coordinates(incidente.ubicacion)
         if coords_inc is None and incidente.id_zona is not None:
@@ -188,6 +305,8 @@ class DespachoBrigadaService:
 
         brigadas_enriquecidas: list[dict[str, Any]] = []
         for b in catalogos["brigadas"]:
+            if b.get("id_estacion") not in ids_permitidas:
+                continue
             dist_km, eta_min = _distancia_y_eta(b.get("estacion_coordenadas"))
             disp = bool(
                 b.get("disponible") and b["id_brigada"] not in ids_activas_aqui
@@ -217,6 +336,8 @@ class DespachoBrigadaService:
 
         estaciones_cercanas: list[dict[str, Any]] = []
         for est in catalogos.get("estaciones_geo", []):
+            if est.get("id_estacion") not in ids_permitidas:
+                continue
             dist_km, eta_min = _distancia_y_eta(est.get("coordenadas"))
             estaciones_cercanas.append(
                 {
@@ -234,6 +355,7 @@ class DespachoBrigadaService:
 
         return {
             "id_incidente": incidente.id_incidente,
+            "id_estacion_operador": id_estacion_operador,
             "gravedad": incidente.gravedad,
             "coordenadas_incidente": coords_inc,
             "meta_brigadas": meta_brigadas,
