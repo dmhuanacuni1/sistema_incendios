@@ -61,7 +61,14 @@ export default function MisAlertasPage() {
                       <td style={{ padding: "12px 16px", fontWeight: "bold", fontSize: "13px", color: item.tipo.includes("ROJA") ? "#c53030" : item.tipo.includes("AMARILLA") ? "#b7791f" : "#2f855a" }}>
                         {item.tipo}
                       </td>
-                      <td style={{ padding: "12px 16px", fontSize: "14px" }}>{item.mensaje}</td>
+                      <td style={{ padding: "12px 16px", fontSize: "14px" }}>
+                        {item.mensaje}
+                        {item.ubicacion && !item.mensaje.includes(item.ubicacion) && (
+                          <span style={{ display: "block", fontSize: "12px", color: "#718096", marginTop: "2px" }}>
+                            📍 {item.ubicacion}
+                          </span>
+                        )}
+                      </td>
                       <td style={{ padding: "12px 16px", fontSize: "13px", color: "#718096" }}>
                         {new Date(item.fecha).toLocaleString()}
                       </td>

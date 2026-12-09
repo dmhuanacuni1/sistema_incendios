@@ -157,6 +157,11 @@ export default function NotificationBell() {
                   <p style={{ fontSize: "13px", color: "#4a5568", margin: "4px 0" }}>
                     {alerta.mensaje}
                   </p>
+                  {alerta.ubicacion && !alerta.mensaje.includes(alerta.ubicacion) && (
+                    <p style={{ fontSize: "12px", color: "#718096", margin: 0 }}>
+                      📍 {alerta.ubicacion}
+                    </p>
+                  )}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "8px" }}>
                     <span style={{ fontSize: "11px", color: "#a0aec0" }}>
                       {new Date(alerta.fecha).toLocaleString()}

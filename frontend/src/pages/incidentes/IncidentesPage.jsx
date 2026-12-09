@@ -737,6 +737,32 @@ export function IncidentesPage() {
     });
   }
 
+  async function handleAsignarEstacionIncidente(idIncidente, idEstacion) {
+    await run(async () => {
+      await incidentesService.asignarEstacion(idIncidente, idEstacion);
+      await Promise.all([
+        cargarDetalle(idIncidente),
+        cargarResumen(),
+        cargarReferencias(),
+        cargarEstaciones(),
+      ]);
+      notify('Estación asignada. Se notificó al operador para aceptar o rechazar.');
+    });
+  }
+
+  async function handleRechazarIncidente(idIncidente, motivo) {
+    await run(async () => {
+      await incidentesService.rechazar(idIncidente, motivo);
+      await Promise.all([
+        cargarDetalle(idIncidente),
+        cargarResumen(),
+        cargarReferencias(),
+        cargarEstaciones(),
+      ]);
+      notify('Incidente rechazado. Se notificó a la central y a las demás estaciones.');
+    });
+  }
+
   async function handleConfirmarRecepcionBrigada(idIncidente, idBrigada) {
     await run(async () => {
       const resp = await brigadasService.confirmarRecepcion(idIncidente, idBrigada);
@@ -1958,6 +1984,8 @@ export function IncidentesPage() {
                 onCerrarIncidente={handleCerrarIncidente}
                 onAsignarBrigada={handleAsignarBrigada}
                 onCambiarEstadoBrigada={handleCambiarEstadoBrigada}
+                onAsignarEstacion={handleAsignarEstacionIncidente}
+                onRechazarIncidente={handleRechazarIncidente}
                 onDespacharCombo={handleDespacharCombo}
                 onDespacharUnidad={handleDespacharUnidad}
                 onRetornarUnidad={handleRetornarUnidad}
