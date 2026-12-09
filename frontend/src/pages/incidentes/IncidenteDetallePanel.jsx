@@ -108,8 +108,6 @@ export function IncidenteDetallePanel({
   onCerrarIncidente,
   onAsignarBrigada,
   onCambiarEstadoBrigada,
-  onAsignarEstacion,
-  onRechazarIncidente,
   onDespacharLote,
   onRetornarUnidad,
   onLiberarRecurso,
@@ -128,7 +126,6 @@ export function IncidenteDetallePanel({
   const [zonaEdit, setZonaEdit] = useState('');
 
   const [estacionFiltroDespacho, setEstacionFiltroDespacho] = useState('');
-  const [idEstacionAsignar, setIdEstacionAsignar] = useState('');
   const [brigadasSelIds, setBrigadasSelIds] = useState([]);
   const [unidadesSelIds, setUnidadesSelIds] = useState([]);
   const [recursosSelIds, setRecursosSelIds] = useState([]);
@@ -605,26 +602,6 @@ export function IncidenteDetallePanel({
     });
   }
 
-  async function handleAsignarEstacionSubmit(e) {
-    e.preventDefault();
-    if (!idEstacionAsignar || !onAsignarEstacion) return;
-    await onAsignarEstacion(incidente.id_incidente, Number(idEstacionAsignar));
-    setIdEstacionAsignar('');
-  }
-
-  async function handleRechazarIncidenteClick() {
-    if (!onRechazarIncidente) return;
-    const motivo = window.prompt(
-      'Motivo del rechazo (por ejemplo: sin brigadas o móviles suficientes):',
-      'Sin brigadas/móviles suficientes en la estación'
-    );
-    if (motivo === null) return;
-    await onRechazarIncidente(
-      incidente.id_incidente,
-      motivo.trim() || 'Sin recursos suficientes en la estación'
-    );
-  }
-
   function toggleIdEnLista(setter, idVal) {
     setter((prev) =>
       prev.includes(idVal) ? prev.filter((x) => x !== idVal) : [...prev, idVal]
@@ -702,7 +679,7 @@ export function IncidenteDetallePanel({
   function cancelarEdicionInformeFinal() {
     setEditandoInformeFinal(false);
     if (!bomberoBloqueado) {
-      setIdBombero('');
+      setIdBombero(authPersonaId ? String(authPersonaId) : '');
     }
     setAcciones('');
     setObservaciones('');
@@ -716,11 +693,7 @@ export function IncidenteDetallePanel({
       ? authPersonaId
         ? Number(authPersonaId)
         : null
-      : Number(
-          idBombero ||
-            jefesBrigadasIncidente[0]?.id ||
-            ''
-        ) || null;
+      : Number(idBombero);
     if ((!bomberoBloqueado && !idFinal) || !acciones.trim()) return;
     const payload = {
       ...(idFinal ? { id_bombero: idFinal } : {}),
@@ -743,7 +716,7 @@ export function IncidenteDetallePanel({
       await onCrearInforme(incidente.id_incidente, payload);
     }
     if (!bomberoBloqueado) {
-      setIdBombero('');
+      setIdBombero(authPersonaId ? String(authPersonaId) : '');
     }
     setAcciones('');
     setObservaciones('');
@@ -1158,90 +1131,6 @@ export function IncidenteDetallePanel({
       {tabEffective === 'despacho' && (
       <>
       <div className="inc-dispatch-stack">
-        {esOperadorOAdmin && incidente.estado !== 'CERRADO' && (
-          <div className="subpanel">
-            <div className="inc-dispatch-head">
-              <div>
-                <h3>Asignación de estación</h3>
-                <p className="inc-subpanel-hint">
-                  El administrador designa una estación cercana; su operador la
-                  acepta despachando brigadas o la rechaza indicando los recursos
-                  faltantes.
-                </p>
-              </div>
-            </div>
-            <div
-              className="inc-estaciones-chips"
-              role="group"
-              aria-label="Estaciones asignadas al incidente"
-            >
-              {idsEstacionesAsignadas.length === 0 ? (
-                <span className="inc-empty-filter">
-                  Aún no hay estaciones asignadas a este incidente.
-                </span>
-              ) : (
-                idsEstacionesAsignadas.map((id) => (
-                  <span key={id} className="inc-estacion-chip is-active">
-                    <Icono nombre="estacion" tamano={14} />
-                    <span>{nombreEstacion(id)}</span>
-                    {miEstacion &&
-                      Number(miEstacion.id_estacion) === Number(id) && (
-                        <small>Tu estación</small>
-                      )}
-                  </span>
-                ))
-              )}
-            </div>
-            {esAdminReal ? (
-              estacionesAsignables.length > 0 ? (
-                <form
-                  onSubmit={handleAsignarEstacionSubmit}
-                  style={{
-                    display: 'flex',
-                    gap: '10px',
-                    flexWrap: 'wrap',
-                    marginTop: '10px',
-                  }}
-                >
-                  <select
-                    className="inc-estacion-combo"
-                    value={idEstacionAsignar}
-                    onChange={(e) => setIdEstacionAsignar(e.target.value)}
-                    required
-                  >
-                    <option value="">Selecciona una estación…</option>
-                    {estacionesAsignables.map((est) => (
-                      <option key={est.id_estacion} value={est.id_estacion}>
-                        {est.nombre}
-                        {est.distanciaKm != null
-                          ? ` (~${est.distanciaKm} km)`
-                          : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    className="btn-secondary"
-                    disabled={loading || !idEstacionAsignar}
-                  >
-                    Asignar estación
-                  </button>
-                </form>
-              ) : (
-                <p className="inc-subpanel-hint">
-                  Todas las estaciones activas ya están asignadas a este
-                  incidente.
-                </p>
-              )
-            ) : (
-              <p className="inc-subpanel-hint">
-                {estacionAsignadaAIncidente
-                  ? 'Tu estación está asignada. Despacha brigadas para aceptar la atención o recházala si no cuentas con recursos.'
-                  : 'Tu estación no ha sido designada para este incidente. La central debe asignarla.'}
-              </p>
-            )}
-          </div>
-        )}
         {esOperadorOAdmin && (
         <div className="subpanel">
           <div className="inc-dispatch-head">
@@ -1288,21 +1177,10 @@ export function IncidenteDetallePanel({
               brigadasDisponibles.some((b) => b.id_estacion === est.id_estacion)
             );
 
-            if (!puedeDespacharBrigadas) {
-              return (
-                <div className="inc-empty-filter">
-                  <span>
-                    Asigna una estación al incidente para habilitar el despacho de
-                    brigadas.
-                  </span>
-                </div>
-              );
-            }
-
             if (estacionesConBrigadas.length === 0 || brigadasDisponibles.length === 0) {
               return (
                 <div className="inc-empty-filter">
-                  <span>Las estaciones asignadas no tienen brigadas disponibles para despachar.</span>
+                  <span>Sin brigadas disponibles en estaciones para despachar.</span>
                   {onIrABrigadas && (
                     <button
                       type="button"
@@ -2090,14 +1968,14 @@ export function IncidenteDetallePanel({
                   </div>
                 ) : (
                   <div className="inc-field-group">
-                    <label className="inc-field-label">Jefe de brigada responsable *</label>
+                    <label className="inc-field-label">Bombero responsable *</label>
                     <select
-                      value={idBomberoEfectivo}
+                      value={idBombero}
                       onChange={(e) => setIdBombero(e.target.value)}
                       required
                     >
-                      <option value="">Seleccionar jefe de brigada *</option>
-                      {listaReportantes.map((p) => (
+                      <option value="">Seleccionar bombero responsable *</option>
+                      {listaBomberos.map((p) => (
                         <option key={p.id_persona} value={p.id_persona}>
                           {p.nombre_completo} (#{p.id_persona})
                         </option>

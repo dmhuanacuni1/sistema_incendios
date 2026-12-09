@@ -49,6 +49,8 @@ export const incidentesService = {
   resumenOperativo: () => httpClient.get('/api/incidentes/resumen-operativo'),
   sateliteFirms: (params) =>
     httpClient.get(`/api/incidentes/satelite-firms${buildQuery(params)}`),
+  meteoPunto: (lat, lng) =>
+    httpClient.get(`/api/incidentes/meteo-punto${buildQuery({ lat, lng })}`),
   listar: (filtros) => httpClient.get(`/api/incidentes${buildQuery(filtros)}`),
   obtener: (idIncidente) => httpClient.get(`/api/incidentes/${idIncidente}`),
   expediente: (idIncidente) =>
@@ -84,6 +86,8 @@ export const informesBomberoService = {
   listar: (idIncidente) => httpClient.get(`/api/incidentes/${idIncidente}/informes`),
   crear: (idIncidente, data) =>
     httpClient.post(`/api/incidentes/${idIncidente}/informes`, data),
+  actualizar: (idIncidente, idInforme, data) =>
+    httpClient.put(`/api/incidentes/${idIncidente}/informes/${idInforme}`, data),
 };
 
 export const evaluacionDanosService = {

@@ -1258,6 +1258,7 @@ p.cuenta.estado-pantalla {
 .re-listado-cabecera { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .re-listado-cabecera h2 { margin: 0; font-size: 1.1rem; }
 .re-listado-cabecera p { margin: 4px 0 0; font-size: 0.78rem; color: var(--vg-texto-suave); }
+.re-listado-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .re-listado { width: 100%; display: flex; flex-direction: column; gap: 14px; }
 .re-card {
   width: 100%;
@@ -1305,6 +1306,17 @@ p.cuenta.estado-pantalla {
 }
 .re-badge-disponible,
 .re-estado.disponible { background: var(--vg-brasa); color: var(--vg-ciruela-oscuro); }
+.re-badge-baja { background: #fbeceb; color: var(--vg-terracota); }
+.re-fila-grupo { background: rgba(112, 32, 61, 0.04); }
+.re-fila-grupo strong { color: var(--vg-ciruela-oscuro); }
+.re-grupo-nota {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.66rem;
+  color: var(--vg-texto-suave);
+}
+.re-fila-detalle { background: #fbf9fa; }
+.re-fila-detalle td { font-size: 0.76rem; color: var(--vg-texto-suave); }
 .re-estado.en-mision { background: #fff0de; color: var(--vg-critico); }
 .re-estado.mantenimiento { background: #f3ebef; color: var(--vg-terracota); }
 .re-estado.fuera-servicio { background: #fbeceb; color: var(--vg-terracota); }
@@ -1375,6 +1387,11 @@ p.cuenta.estado-pantalla {
 }
 .re-chip strong { font-size: 0.78rem; }
 .re-chip small { font-size: 0.6rem; color: var(--vg-texto-suave); text-transform: uppercase; letter-spacing: 0.04em; }
+.re-chip-codigos {
+  padding-left: 6px;
+  border-left: 1px solid rgba(112, 32, 61, 0.18);
+  font-weight: 700;
+}
 .re-chip.disponible { background: #fff0de; color: var(--vg-critico); }
 .re-chip.en-mision { background: var(--vg-brasa); color: var(--vg-ciruela-oscuro); }
 .re-chip.mantenimiento, .re-chip.fuera-servicio { background: #fbeceb; color: var(--vg-terracota); }
@@ -1505,6 +1522,14 @@ p.cuenta.estado-pantalla {
 }
 .me-contador button:hover { background: var(--vg-fuego); color: var(--vg-ciruela-oscuro); }
 .me-contador strong { min-width: 26px; text-align: center; font-size: 0.82rem; }
+.me-contador button:disabled { opacity: 0.4; cursor: not-allowed; }
+.me-contador button:disabled:hover { background: var(--vg-input); color: var(--vg-texto); }
+.me-ayuda-stock {
+  margin: 0 0 10px;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--vg-texto-suave);
+}
 .me-asignar { display: flex; align-items: flex-end; gap: 10px; }
 .me-asignar .vg-campo { flex: 1; }
 .me-confirmacion, .me-asignado {
@@ -1541,6 +1566,95 @@ p.cuenta.estado-pantalla {
   color: #7a4a12;
   font-size: 0.7rem;
 }
+
+/* Edición, foto y baja lógica de estaciones. */
+.me-estado-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(247, 148, 51, 0.9);
+  color: var(--vg-ciruela-oscuro);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.me-estado-badge-baja { background: #fbeceb; color: var(--vg-terracota); }
+.me-estado-badge .vg-punto { width: 6px; height: 6px; }
+.me-admin-estacion {
+  padding: 14px 16px;
+  border: 1px solid var(--vg-borde);
+  border-radius: 15px;
+  background: var(--vg-fondo);
+}
+.me-resumen-estado { margin: 0 0 10px; font-size: 0.74rem; color: var(--vg-texto-suave); }
+.me-motivo { max-width: 420px; margin-bottom: 10px; }
+.me-acciones-admin { flex-wrap: wrap; gap: 10px; }
+.me-boton-baja {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #d89b93;
+  border-radius: 999px;
+  background: #fbeceb;
+  color: var(--vg-terracota);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.me-boton-baja:hover { background: var(--vg-terracota); color: #ffffff; }
+.me-edicion-form { display: flex; flex-direction: column; gap: 14px; }
+.me-edicion-foto {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--vg-borde);
+}
+.me-edicion-foto img {
+  width: 110px;
+  height: 82px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--vg-borde);
+}
+.me-edicion-foto > span { font-size: 0.7rem; color: var(--vg-texto-suave); }
+.me-edicion-foto .vg-campo { flex: 1; min-width: 220px; }
+.me-edicion-foto small { display: block; margin-top: 3px; font-size: 0.65rem; color: var(--vg-texto-suave); }
+.me-edicion-foto .est-foto-nombre { color: var(--vg-critico); font-weight: 700; }
+.me-edicion-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.me-edicion-campos > :last-child { grid-column: 1 / -1; }
+.me-brigadas-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--vg-borde);
+  border-radius: 12px;
+}
+.me-brigadas-opciones legend {
+  padding: 0 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--vg-texto-suave);
+}
+.me-brigada-opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+.me-brigada-opcion input { accent-color: var(--vg-critico); }
 
 /* Fotos de estaciones: mismo lenguaje visual del acceso. */
 .re-card-foto {
@@ -1668,6 +1782,8 @@ p.cuenta.estado-pantalla {
   .re-card-lado { width: 100%; justify-content: space-between; }
   .re-card-secciones { grid-template-columns: 1fr; }
   .me-asignar { flex-direction: column; align-items: stretch; }
+  .me-edicion-campos { grid-template-columns: 1fr; }
+  .me-edicion-campos > :last-child { grid-column: auto; }
   .me-asignar .vg-campo { width: 100%; }
   .est-foto-form { grid-template-columns: 1fr; }
   .est-foto-form-vista { height: 130px; }
@@ -1694,19 +1810,59 @@ a.vg-boton-secundario { text-decoration: none; }
 .bg-barra { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .bg-buscar { flex: 1; min-width: 260px; max-width: 460px; }
 .bg-barra-acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.bg-notificaciones { padding: 18px 20px; border: 1px solid var(--vg-brasa); border-radius: 18px; background: #fffdf6; }
-.bg-notif { align-items: flex-start; flex-wrap: wrap; }
-.bg-notif .re-unidad-datos { flex: 1; min-width: 240px; }
-.bg-notif-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
-.bg-notif-acciones .vg-boton-principal,
-.bg-notif-acciones .vg-boton-secundario { height: 36px; padding: 0 16px; font-size: 0.76rem; }
-.bg-notif-rechazo { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--vg-superficie); }
+/* Campana de notificaciones en la cabecera. */
+.bg-campana { position: relative; flex: none; }
+.bg-campana-boton {
+  position: relative;
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border: 1px solid var(--vg-borde); border-radius: 50%;
+  background: var(--vg-superficie); color: var(--vg-texto);
+  cursor: pointer;
+}
+.bg-campana-boton:hover { background: var(--vg-input); }
+.bg-campana-badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: var(--vg-critico); color: #ffffff;
+  font-size: 0.62rem; font-weight: 800;
+}
+.bg-campana-panel {
+  position: absolute; top: 52px; right: 0; z-index: 140;
+  width: min(380px, calc(100vw - 32px));
+  max-height: 70vh; overflow-y: auto;
+  padding: 10px 12px 14px;
+  border: 1px solid var(--vg-borde); border-radius: 18px;
+  background: var(--vg-superficie);
+  box-shadow: 0 18px 45px rgba(20, 20, 20, 0.22);
+}
+.bg-campana-cabecera { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 0.86rem; }
+.bg-campana-cerrar { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--vg-input); color: var(--vg-texto); cursor: pointer; display: grid; place-items: center; }
+.bg-campana-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bg-campana-item { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border: 1px solid var(--vg-borde); border-radius: 12px; background: var(--vg-fondo); }
+.bg-campana-item strong { font-size: 0.76rem; line-height: 1.3; }
+.bg-campana-item small { font-size: 0.64rem; color: var(--vg-texto-suave); }
+.bg-campana-estado { align-self: flex-start; font-size: 0.6rem; }
+.bg-campana-acciones { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.bg-campana-acciones .vg-boton-principal,
+.bg-campana-acciones .vg-boton-secundario { height: 32px; padding: 0 12px; font-size: 0.7rem; }
+.bg-campana-acciones .boton { min-height: 30px; padding: 0 12px; font-size: 0.7rem; }
+.bg-campana-rechazo { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; padding: 9px; border-radius: 10px; background: var(--vg-superficie); }
 .bg-mis-brigadas { padding: 18px 20px; border: 1px solid var(--vg-borde); border-radius: 18px; background: var(--vg-superficie); }
 .bg-mis-cabecera { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .bg-mis-cabecera h2 { margin: 2px 0; font-size: 1.05rem; color: var(--vg-texto); }
 .bg-mis-cabecera p { margin: 0; font-size: 0.74rem; color: var(--vg-texto-suave); }
 .bg-no-disponible { background: #f3ebef; color: var(--vg-terracota); }
 .bg-motivo { font-style: italic; color: var(--vg-texto-suave); }
+.bg-cupo { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 0.66rem; color: var(--vg-texto-suave); }
+.bg-cupo-bajo { color: var(--vg-terracota); font-weight: 700; }
+.bg-cupo-barra { display: block; width: 160px; height: 5px; border-radius: 999px; background: var(--vg-input); overflow: hidden; }
+.bg-cupo-barra i { display: block; height: 100%; border-radius: 999px; background: var(--vg-fuego); }
+.bg-cump { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: var(--vg-brasa); color: var(--vg-ciruela-oscuro); font-size: 0.62rem; font-weight: 800; }
+.bg-cump-incompleta { background: #fbeceb; color: var(--vg-terracota); }
+.bg-motivo-no-disponible { display: block; margin-top: 3px; color: var(--vg-terracota); font-size: 0.62rem; font-weight: 700; }
 .bg-acciones { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-top: 18px; }
 
 /* Modal de gestión de integrantes. */

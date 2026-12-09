@@ -35,22 +35,6 @@ export function resolverUbicacion(ubicacion) {
   return api("/zonas-riesgo/resolver-ubicacion", { method: "POST", body: { ubicacion } });
 }
 
-export function crearSolicitudZona(datos) {
-  return api("/solicitudes-zonas", { method: "POST", body: datos });
-}
-
-export function listarSolicitudesMias() {
-  return api("/solicitudes-zonas/mias");
-}
-
-export function listarSolicitudesPendientes() {
-  return api("/solicitudes-zonas/pendientes");
-}
-
-export function evaluarSolicitud(id, estado, observacion) {
-  return api(`/solicitudes-zonas/${id}/evaluacion`, { method: "PATCH", body: { estado, observacion } });
-}
-
 export function registrarInspeccion(datos) {
   return api("/inspecciones", { method: "POST", body: datos });
 }
@@ -59,6 +43,18 @@ export function listarInspecciones(idZona) {
   return api(`/inspecciones/zona/${idZona}`);
 }
 
+export function listarTodasInspecciones() {
+  return api("/inspecciones");
+}
+
 export function emitirAlertaZona(idZona, datos) {
   return api(`/zonas-riesgo/${idZona}/alerta`, { method: "POST", body: datos });
+}
+
+export function listarFocosSatelitales(dias = 1, refrescar = false) {
+  return api(`/zonas-riesgo/focos-satelitales?days=${dias}${refrescar ? "&refresh=1" : ""}`);
+}
+
+export function listarAreasQuemadas() {
+  return api("/zonas-riesgo/areas-quemadas");
 }

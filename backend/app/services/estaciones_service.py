@@ -1070,14 +1070,8 @@ def incidentes_atendidos(id_estacion):
     ]
 
 
-def registrar_atencion(id_estacion, datos, usuario=None, permitir_faltantes=False):
-    """Asigna SOLO la estación a un incidente.
-
-    Por defecto verifica que la estación tenga la dotación mínima para atender
-    (operador, brigada, unidad y recurso). Con ``permitir_faltantes=True`` el
-    administrador puede designar la estación aunque le falte dotación: el
-    operador asignado recibirá la solicitud y podrá aceptarla o rechazarla
-    indicando los recursos faltantes.
+def registrar_atencion(id_estacion, datos, usuario=None):
+    """Asigna SOLO la estación a un incidente, verificando que pueda atenderlo.
 
     Las brigadas se despachan después desde el incidente; este registro no crea
     ni modifica asignaciones de brigadas.
@@ -1114,7 +1108,7 @@ def registrar_atencion(id_estacion, datos, usuario=None, permitir_faltantes=Fals
         )
 
     disponibilidad = disponibilidad_para_atencion(id_estacion)
-    if disponibilidad["faltantes"] and not permitir_faltantes:
+    if disponibilidad["faltantes"]:
         raise ErrorModulo(
             "No se puede asignar el incidente: faltan "
             + "; ".join(disponibilidad["faltantes"]),

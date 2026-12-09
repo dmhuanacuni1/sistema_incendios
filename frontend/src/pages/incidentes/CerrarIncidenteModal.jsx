@@ -36,7 +36,7 @@ export function CerrarIncidenteModal({
         <div className="modal-header">
           <div>
             <h2>Cerrar Incidente #{incidente.id_incidente}</h2>
-            <p className="subtitle">{incidente.ubicacion}</p>
+            <p className="subtitle">{incidente.ubicacion_legible || incidente.ubicacion}</p>
           </div>
           <div className="item-actions">
             <StatusBadge value={incidente.gravedad} />

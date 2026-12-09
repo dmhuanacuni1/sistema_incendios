@@ -38,6 +38,9 @@ incidentes_bp.get("/resumen-operativo")(
 incidentes_bp.get("/satelite-firms")(
     _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.satelite_firms)
 )
+incidentes_bp.get("/meteo-punto")(
+    _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.meteo_punto)
+)
 incidentes_bp.get("")(
     _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.listar)
 )
@@ -54,7 +57,7 @@ incidentes_bp.patch("/<int:id_incidente>")(
     _roles_si_activo(*ROLES_COMANDO)(_controller.actualizar)
 )
 incidentes_bp.patch("/<int:id_incidente>/estado")(
-    _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.cambiar_estado)
+    _roles_si_activo(*ROLES_COMANDO)(_controller.cambiar_estado)
 )
 incidentes_bp.patch("/<int:id_incidente>/rechazar")(
     _roles_si_activo(*ROLES_COMANDO)(_controller.rechazar_incidente)
@@ -87,14 +90,17 @@ incidentes_bp.get("/<int:id_incidente>/informes")(
 incidentes_bp.post("/<int:id_incidente>/informes")(
     _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.crear_informe)
 )
+incidentes_bp.put("/<int:id_incidente>/informes/<int:id_informe>")(
+    _roles_si_activo(*ROLES_COMANDO)(_controller.actualizar_informe)
+)
 
 # Evaluación de daños (1:1)
 incidentes_bp.get("/<int:id_incidente>/evaluacion-danos")(
     _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.obtener_evaluacion)
 )
 incidentes_bp.post("/<int:id_incidente>/evaluacion-danos")(
-    _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.crear_evaluacion)
+    _roles_si_activo(*ROLES_COMANDO)(_controller.crear_evaluacion)
 )
 incidentes_bp.put("/<int:id_incidente>/evaluacion-danos")(
-    _roles_si_activo(*ROLES_LECTURA_OPERATIVA)(_controller.actualizar_evaluacion)
+    _roles_si_activo(*ROLES_COMANDO)(_controller.actualizar_evaluacion)
 )

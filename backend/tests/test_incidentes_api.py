@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app import create_app
 from app.config.database import db
 from app.models.estacion import Estacion
+from app.models.gestion_recursos import EstacionIncidente
 from app.models.referencias import (
     AlertaPreventivaRef,
     BrigadaMiembroRef,
@@ -21,6 +23,7 @@ from app.models.referencias import (
     PersonaRef,
     ZonaRiesgoRef,
 )
+from app.utils import esquema_compat
 
 
 class IncidentesModuleTestCase(unittest.TestCase):
@@ -37,6 +40,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
         self.ctx = self.app.app_context()
         self.ctx.push()
         db.create_all()
+        esquema_compat.inicializar()
         self._seed_referencias()
 
     def tearDown(self) -> None:
@@ -89,6 +93,17 @@ class IncidentesModuleTestCase(unittest.TestCase):
                     id_estacion=1,
                 ),
             ]
+        )
+        db.session.commit()
+
+    def _asignar_estacion(self, id_incidente, id_estacion=1) -> None:
+        db.session.add(
+            EstacionIncidente(
+                id_estacion=id_estacion,
+                id_incidente=id_incidente,
+                fecha_atencion=datetime.now(timezone.utc),
+                rol="ESTACION_ASIGNADA",
+            )
         )
         db.session.commit()
 
@@ -151,6 +166,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
         incidente = inc_resp.get_json()["data"]
         id_inc = incidente["id_incidente"]
         self.assertEqual(incidente["estado"], "ACTIVO")
+        self._asignar_estacion(id_inc)
 
         # El aviso asociado debe pasar a ATENDIDO
         aviso_check = self.client.get(f"/api/avisos/{id_aviso}").get_json()["data"]
@@ -270,6 +286,8 @@ class IncidentesModuleTestCase(unittest.TestCase):
             "/api/incidentes",
             json={"ubicacion": "Sector B", "gravedad": "MEDIA"},
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc1)
+        self._asignar_estacion(inc2)
 
         # Clasificar/actualizar gravedad y zona del incidente 1
         upd = self.client.patch(
@@ -337,6 +355,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
         inc_data = inc_resp.get_json()["data"]
         self.assertEqual(inc_data["id_zona"], 1)
         id_inc = inc_data["id_incidente"]
+        self._asignar_estacion(id_inc)
 
         # 3. Asignar brigada 1 (ACTIVA)
         self.assertEqual(
@@ -588,6 +607,8 @@ class IncidentesModuleTestCase(unittest.TestCase):
                 "gravedad": "ALTA",
             },
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc_tunari, 1)
+        self._asignar_estacion(inc_tunari, 2)
 
         # Referencias enriquecidas
         refs = self.client.get("/api/incidentes/referencias").get_json()["data"]
@@ -617,6 +638,7 @@ class IncidentesModuleTestCase(unittest.TestCase):
             "/api/incidentes",
             json={"ubicacion": "Valle Alto", "gravedad": "MEDIA"},
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc_otro, 2)
         self.assertEqual(
             self.client.post(
                 f"/api/incidentes/{inc_otro}/brigadas", json={"id_brigada": 3}
@@ -772,6 +794,8 @@ class IncidentesModuleTestCase(unittest.TestCase):
             "/api/incidentes",
             json={"ubicacion": "Ladera Sacaba", "gravedad": "MEDIA"},
         ).get_json()["data"]["id_incidente"]
+        self._asignar_estacion(inc_a)
+        self._asignar_estacion(inc_b)
 
         # 1. Al asignar brigada ACTIVA -> debe pasar a EN_OPERACION en brigadas
         asig_a = self.client.post(
@@ -986,6 +1010,181 @@ class IncidentesModuleTestCase(unittest.TestCase):
         resumen = self.client.get("/api/incidentes/resumen-operativo").get_json()["data"]
         self.assertEqual(resumen["zonas_con_alerta_coe"], 1)
         self.assertGreaterEqual(resumen["zonas_criticas"], 2)
+
+    def test_reverse_geocode_nominatim_y_ubicacion_legible(self) -> None:
+        from app.utils import geo_utils
+
+        geo_utils.limpiar_cache_reverse_geocode()
+        mock_payload = {
+            "address": {
+                "road": "Avenida América",
+                "neighbourhood": "Cala Cala",
+                "city": "Cochabamba",
+                "state": "Cochabamba",
+            }
+        }
+
+        with patch.object(
+            geo_utils, "_consultar_nominatim_json", return_value=mock_payload
+        ) as mock_nom:
+            dir_resuelta = geo_utils.reverse_geocode_ubicacion(
+                -17.3720, -66.1560, allow_in_testing=True
+            )
+            self.assertEqual(dir_resuelta, "Avenida América, Cala Cala, Cochabamba")
+            # Segunda consulta cercana debe salir de caché sin volver a consultar HTTP
+            dir_cache = geo_utils.reverse_geocode_ubicacion(
+                -17.3721, -66.1561, allow_in_testing=True
+            )
+            self.assertEqual(dir_cache, "Avenida América, Cala Cala, Cochabamba")
+            self.assertEqual(mock_nom.call_count, 1)
+
+        with patch(
+            "app.services.aviso_service.reverse_geocode_ubicacion",
+            return_value="Avenida América, Cala Cala, Cochabamba",
+        ):
+            resp_av = self.client.post(
+                "/api/avisos",
+                json={"lat": -17.3720, "lng": -66.1560, "nivel_urgencia": "ALTO"},
+            )
+            self.assertEqual(resp_av.status_code, 201)
+            av = resp_av.get_json()["data"]
+            self.assertIn("Avenida América, Cala Cala, Cochabamba", av["ubicacion"])
+            self.assertIn("Coord: -17.3720, -66.1560", av["ubicacion"])
+            self.assertIn("Avenida América, Cala Cala, Cochabamba", av["ubicacion_legible"])
+            self.assertNotIn("Coord:", av["ubicacion_legible"])
+
+            # Al convertir a incidente pasando solo la ubicación legible, mantiene coordenadas
+            resp_inc = self.client.post(
+                "/api/incidentes",
+                json={
+                    "id_aviso": av["id_aviso"],
+                    "ubicacion": av["ubicacion_legible"],
+                    "gravedad": "ALTA",
+                },
+            )
+            self.assertEqual(resp_inc.status_code, 201)
+            inc = resp_inc.get_json()["data"]
+            self.assertEqual(inc["coordenadas"]["lat"], -17.372)
+            self.assertEqual(inc["ubicacion_legible"], av["ubicacion_legible"])
+
+    def test_crear_incidente_directo_solo_con_coordenadas_del_mapa(self) -> None:
+        with patch(
+            "app.services.incidente_service.reverse_geocode_ubicacion",
+            return_value="Avenida Heroínas, Centro, Cochabamba",
+        ):
+            resp = self.client.post(
+                "/api/incidentes",
+                json={"lat": -17.3935, "lng": -66.1570, "gravedad": "ALTA"},
+            )
+            self.assertEqual(resp.status_code, 201)
+            inc = resp.get_json()["data"]
+            self.assertEqual(inc["coordenadas"], {"lat": -17.3935, "lng": -66.157})
+            self.assertIn("Avenida Heroínas, Centro, Cochabamba", inc["ubicacion_legible"])
+            self.assertNotIn("Coord:", inc["ubicacion_legible"])
+            self.assertIn("Coord: -17.3935, -66.1570", inc["ubicacion"])
+
+    def test_meteo_punto_open_meteo_30_30_30_y_cache(self) -> None:
+        from app.services.meteo_service import MeteoService, limpiar_cache_meteo
+
+        limpiar_cache_meteo()
+        # En modo TESTING sin override responde disponible=False sin llamar red
+        r_test = self.client.get("/api/incidentes/meteo-punto?lat=-17.3125&lng=-66.1842")
+        self.assertEqual(r_test.status_code, 200)
+        self.assertFalse(r_test.get_json()["data"]["disponible"])
+
+        sample_json = {
+            "current": {
+                "time": "2026-11-30T14:00",
+                "temperature_2m": 32.4,
+                "relative_humidity_2m": 21.0,
+                "precipitation": 0.0,
+                "wind_speed_10m": 34.0,
+                "wind_gusts_10m": 46.5,
+                "wind_direction_10m": 315,
+            }
+        }
+        svc = MeteoService()
+        with patch.object(svc, "_descargar_json", return_value=sample_json) as mock_http:
+            d1 = svc.consultar_punto(-17.3125, -66.1842, allow_in_testing=True)
+            self.assertTrue(d1["disponible"])
+            self.assertFalse(d1["en_cache"])
+            self.assertEqual(d1["nivel_riesgo_meteo"], "EXTREMO")
+            self.assertEqual(d1["puntos_30_30_30"], 3)
+            self.assertEqual(d1["direccion_viento_cardinal"], "NO")
+            self.assertEqual(d1["propaga_hacia"], "SE")
+
+            d2 = svc.consultar_punto(-17.3130, -66.1840, allow_in_testing=True)
+            self.assertTrue(d2["en_cache"])
+            self.assertEqual(mock_http.call_count, 1)
+
+    def test_operador_informe_final_unico_y_edicion_antes_de_cierre(self) -> None:
+        resp = self.client.post(
+            "/api/incidentes",
+            json={"ubicacion": "Sector Tunari Norte", "gravedad": "ALTA"},
+        )
+        self.assertEqual(resp.status_code, 201)
+        id_inc = resp.get_json()["data"]["id_incidente"]
+
+        # 0. Un BOMBERO registra un informe parcial de campo (es_final=False)
+        r_campo = self.client.post(
+            f"/api/incidentes/{id_inc}/informes",
+            json={
+                "id_bombero": 3,
+                "acciones": "Contención inicial en flanco sur",
+                "es_final": False,
+            },
+        )
+        self.assertEqual(r_campo.status_code, 201)
+        self.assertFalse(r_campo.get_json()["data"]["es_final"])
+
+        # 1. Al registrar informe como OPERADOR/ADMIN se marca automáticamente es_final=True
+        r_creado = self.client.post(
+            f"/api/incidentes/{id_inc}/informes",
+            json={
+                "id_bombero": 2,
+                "acciones": "Consolidación preliminar de líneas de defensa",
+                "observaciones": "Sin reactivación en flanco norte",
+                "es_final": True,
+            },
+        )
+        self.assertEqual(r_creado.status_code, 201)
+        inf = r_creado.get_json()["data"]
+        self.assertTrue(inf["es_final"])
+
+        # 2. No permite crear un segundo informe final para el mismo incidente
+        r_dup = self.client.post(
+            f"/api/incidentes/{id_inc}/informes",
+            json={"id_bombero": 2, "acciones": "Segundo intento", "es_final": True},
+        )
+        self.assertEqual(r_dup.status_code, 409)
+
+        # 3. Permite editar el informe final antes del cierre
+        r_edit = self.client.put(
+            f"/api/incidentes/{id_inc}/informes/{inf['id_informe']}",
+            json={
+                "acciones": "Liquidación total y enfriamiento de perímetro",
+                "observaciones": "Perímetro asegurado",
+            },
+        )
+        self.assertEqual(r_edit.status_code, 200)
+        inf_edit = r_edit.get_json()["data"]
+        self.assertTrue(inf_edit["es_final"])
+        self.assertEqual(
+            inf_edit["acciones"], "Liquidación total y enfriamiento de perímetro"
+        )
+
+        # 4. Cerrar el incidente y verificar que ya no se puede editar
+        r_cierre = self.client.patch(
+            f"/api/incidentes/{id_inc}/estado",
+            json={"estado": "CERRADO"},
+        )
+        self.assertEqual(r_cierre.status_code, 200)
+
+        r_post_cierre = self.client.put(
+            f"/api/incidentes/{id_inc}/informes/{inf['id_informe']}",
+            json={"acciones": "Intento fuera de tiempo"},
+        )
+        self.assertEqual(r_post_cierre.status_code, 409)
 
 
 if __name__ == "__main__":

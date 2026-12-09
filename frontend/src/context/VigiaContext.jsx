@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { invalidarFotoEstacion } from "../components/recursos/ImagenEstacion";
 import * as estacionesService from "../services/estacionesService";
 
 const VigiaContext = createContext(null);
@@ -15,6 +16,7 @@ export function VigiaProvider({ children }) {
   const [cargandoEstaciones, setCargandoEstaciones] = useState(true);
   const [errorEstaciones, setErrorEstaciones] = useState("");
   const [idEstacionSeleccionada, setIdEstacionSeleccionada] = useState(null);
+  const [idIncidenteAsignacion, setIdIncidenteAsignacion] = useState(null);
 
   const { usuario } = useAuth();
   const sesion = usuario?.nombre_usuario || "";
@@ -29,6 +31,8 @@ export function VigiaProvider({ children }) {
     setCargandoEstaciones(true);
     setErrorEstaciones("");
     try {
+      // La vista normal oculta estaciones, unidades y recursos dados de baja.
+      // ConsultaRecursosPage solicita explícitamente el modo activo/inactivo.
       const lista = await estacionesService.consultar();
       setEstaciones(Array.isArray(lista) ? lista : []);
     } catch (err) {
@@ -37,6 +41,36 @@ export function VigiaProvider({ children }) {
       setCargandoEstaciones(false);
     }
   }, []);
+
+  async function editarEstacion(idEstacion, datos) {
+    try {
+      const respuesta = await estacionesService.actualizar(idEstacion, datos);
+      if (Object.prototype.hasOwnProperty.call(datos, "foto_url")) {
+        invalidarFotoEstacion(idEstacion);
+      }
+      await cargarEstaciones();
+      return {
+        ok: true,
+        mensaje: respuesta.mensaje || "Estación actualizada correctamente",
+      };
+    } catch (err) {
+      return { ok: false, error: err.message || "No se pudo actualizar la estación." };
+    }
+  }
+
+  async function cambiarEstadoEstacion(idEstacion, estado, datosBaja = "") {
+    try {
+      const respuesta = await estacionesService.cambiarEstadoEstacion(
+        idEstacion,
+        estado,
+        datosBaja
+      );
+      await cargarEstaciones();
+      return { ok: true, mensaje: respuesta.mensaje || "Estado actualizado" };
+    } catch (err) {
+      return { ok: false, error: err.message || "No se pudo cambiar el estado." };
+    }
+  }
 
   useEffect(() => {
     if (!sesion || !puedeVerRecursos) {
@@ -107,10 +141,21 @@ export function VigiaProvider({ children }) {
     return { ok: true, mensaje: "Estación asignada al incidente." };
   }
 
+  function abrirEstacion(idEstacion, idIncidente = null) {
+    setIdEstacionSeleccionada(idEstacion);
+    setIdIncidenteAsignacion(idIncidente);
+  }
+
+  function cerrarEstacion() {
+    setIdEstacionSeleccionada(null);
+    setIdIncidenteAsignacion(null);
+  }
+
   useEffect(() => {
     function alPulsar(evento) {
       if (evento.key !== "Escape") return;
       setIdEstacionSeleccionada(null);
+      setIdIncidenteAsignacion(null);
       setSidebarAbierto(false);
     }
     window.addEventListener("keydown", alPulsar);
@@ -131,9 +176,12 @@ export function VigiaProvider({ children }) {
       cargandoEstaciones,
       errorEstaciones,
       estacionSeleccionada,
-      abrirEstacion: setIdEstacionSeleccionada,
-      cerrarEstacion: () => setIdEstacionSeleccionada(null),
+      idIncidenteAsignacion,
+      abrirEstacion,
+      cerrarEstacion,
       cargarEstaciones,
+      editarEstacion,
+      cambiarEstadoEstacion,
       cambiarEstadoUnidad,
       ajustarRecurso,
       asignarIncidente,
@@ -149,6 +197,7 @@ export function VigiaProvider({ children }) {
       cargandoEstaciones,
       errorEstaciones,
       estacionSeleccionada,
+      idIncidenteAsignacion,
       cargarEstaciones,
       busqueda,
       sidebarAbierto,

@@ -182,16 +182,12 @@ export default function ModalEstacion() {
       ).length
   );
 
-  const faltantesRecursos = [];
-  if (brigadasDisponibles < 1) faltantesRecursos.push("una brigada activa disponible");
-  if (unidadesDisponibles < 1) faltantesRecursos.push("una unidad disponible");
-  if (recursosDisponibles < 1) faltantesRecursos.push("un recurso con existencia disponible");
-
   const faltanParaAsignar = [];
   if (deBaja) faltanParaAsignar.push("la estación está dada de baja");
   if (!operadorAsignado) faltanParaAsignar.push("un operador asignado");
-  // La estación puede designarse aunque le falten recursos: el operador
-  // recibirá la asignación y podrá rechazarla indicando los faltantes.
+  if (brigadasDisponibles < 1) faltanParaAsignar.push("una brigada activa disponible");
+  if (unidadesDisponibles < 1) faltanParaAsignar.push("una unidad disponible");
+  if (recursosDisponibles < 1) faltanParaAsignar.push("un recurso con existencia disponible");
   const puedeAsignarIncidente = faltanParaAsignar.length === 0;
   const incidentesAsignados = estacion.incidentes_asignados || [];
   const telefonos = [
@@ -463,23 +459,19 @@ export default function ModalEstacion() {
     }
     setGuardando(true);
     try {
-      const respuesta = await incidentesService.asignarEstacion(
-        formAtencion.id_incidente,
+      const respuesta = await estacionesService.registrarAtencion(
         estacion.id_estacion,
-        {
-          rol: formAtencion.rol || null,
-          observaciones: formAtencion.observaciones || null,
-        }
+        { id_incidente: formAtencion.id_incidente, rol: formAtencion.rol, observaciones: formAtencion.observaciones }
       );
       setAtendidos(await estacionesService.incidentesAtendidos(estacion.id_estacion));
       await cargarEstaciones();
       setFormAtencion(ATENCION_VACIA);
-      const disp = respuesta?.data?.disponibilidad;
+      const disp = respuesta?.disponibilidad;
       avisar(
         "ok",
         disp
-          ? `Estación asignada y operador notificado. Disponibilidad: ${disp.brigadas_disponibles} brigada(s), ${disp.unidades_disponibles} unidad(es) y ${disp.recursos_disponibles} recurso(s).`
-          : "Estación asignada al incidente y operador notificado."
+          ? `Estación asignada. Disponibilidad verificada: ${disp.brigadas_disponibles} brigada(s), ${disp.unidades_disponibles} unidad(es) y ${disp.recursos_disponibles} recurso(s).`
+          : "Estación asignada al incidente."
       );
     } catch (err) {
       avisar("error", err.message);
@@ -1161,19 +1153,11 @@ export default function ModalEstacion() {
           )}
 
           {esAdmin && !deBaja && (
-            <p
-              className="me-aviso-asignacion"
-              title={[...faltanParaAsignar, ...faltantesRecursos].join("; ")}
-            >
-              <Icono
-                nombre={puedeAsignarIncidente && faltantesRecursos.length === 0 ? "check" : "alerta"}
-                tamano={15}
-              />
-              {!puedeAsignarIncidente
-                ? `No se puede asignar: faltan ${faltanParaAsignar.join("; ")}.`
-                : faltantesRecursos.length === 0
-                  ? `Dotación verificada: ${brigadasDisponibles} brigada(s), ${unidadesDisponibles} unidad(es) y ${recursosDisponibles} recurso(s) disponibles.`
-                  : `Se asignará igual y el operador podrá rechazarla si no alcanza. Faltan: ${faltantesRecursos.join("; ")}.`}
+            <p className="me-aviso-asignacion" title={faltanParaAsignar.join("; ")}>
+              <Icono nombre={puedeAsignarIncidente ? "check" : "alerta"} tamano={15} />
+              {puedeAsignarIncidente
+                ? `Dotación verificada: ${brigadasDisponibles} brigada(s), ${unidadesDisponibles} unidad(es) y ${recursosDisponibles} recurso(s) disponibles.`
+                : `No se puede asignar: faltan ${faltanParaAsignar.join("; ")}.`}
             </p>
           )}
 

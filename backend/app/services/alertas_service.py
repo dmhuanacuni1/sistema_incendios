@@ -2,7 +2,6 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import text
-from app.models.referencias import BrigadaRef 
 from app.config.database import db
 from app.models.alertas import Alerta, AlertaDestinatario, TipoAlerta
 from app.models.brigada import BrigadaMiembro
@@ -10,11 +9,7 @@ from app.models.estacion import Estacion
 from app.models.incidente import Incidente
 from app.models.usuario import Rol, Usuario
 from app.models.zona_riesgo import ZonaRiesgo
-from app.utils.geo_utils import (
-    extract_coordinates,
-    haversine_km,
-    strip_coordinates_label,
-)
+from app.utils.geo_utils import extract_coordinates, haversine_km
 
 
 class AlertasService:
@@ -92,17 +87,17 @@ class AlertasService:
                         db.session.add(dest)
 
             db.session.commit()
-            #
-            #try:
-            #    from app.services.flujo_alertas_service import vincular_automatico
 
-            #    vincular_automatico(alerta)
-            #except Exception as error:
-            #    db.session.rollback()
-            #    print(f"⚠️ No se pudo vincular el flujo de la alerta: {error}")
+            try:
+                from app.services.flujo_alertas_service import vincular_automatico
+
+                vincular_automatico(alerta)
+            except Exception as error:
+                db.session.rollback()
+                print(f"⚠️ No se pudo vincular el flujo de la alerta: {error}")
 
             print(f"✅ ALERTA CREADA: ID {alerta.id_alerta} - {nombre_tipo}")
-            #return alerta
+            return alerta
         except Exception as e:
             db.session.rollback()
             print(f"❌ ERROR AL CREAR ALERTA: {e}")
@@ -161,7 +156,7 @@ class AlertasService:
 
         tipo = self._obtener_tipo_alerta(tipo_alerta)
         mensaje = tipo.plantilla_mensaje.replace(
-            "{zona}", self._ubicacion_incidente(incidente)
+            "{zona}", str(incidente.ubicacion)
         ).replace("{refugio}", "el punto más seguro")
 
         return self._crear_alerta_base(
@@ -174,27 +169,21 @@ class AlertasService:
         if not incidente:
             return None
 
-        miembros = BrigadaMiembro.query.filter_by(id_brigada=id_brigada, estado="ACTIVO").all()
+        miembros = BrigadaMiembro.query.filter_by(
+            id_brigada=id_brigada, estado="ACTIVO"
+        ).all()
         ids_destinatarios = [m.id_persona for m in miembros]
 
-        # Buscamos el nombre de la brigada para el mensaje general
-        brigada = db.session.get(BrigadaRef, id_brigada)
-        nombre_b = brigada.nombre if brigada else f"Brigada #{id_brigada}"
-
         tipo_alerta = "ALERTA ROJA - EVACUACIÓN"
-        # CAMBIO: Mensaje general (sirve para el bombero y para el admin en auditoría)
         mensaje = (
-            f"🚒 DESPACHO: La {nombre_b} ha sido asignada al Incidente #{id_incidente}. "
-            f"Ubicación: {self._ubicacion_incidente(incidente)}. "
-            f"Gravedad: {incidente.gravedad}."
+            f"🚒 DESPACHO: Has sido asignado al Incidente #{id_incidente}. "
+            f"Ubicación: {incidente.ubicacion}. Gravedad: {incidente.gravedad}."
         )
 
-        # Enviamos a los miembros de la brigada Y a los administradores (para que se enteren)
-        admins = Usuario.query.join(Rol).filter(Rol.nombre_rol == "ADMINISTRADOR").all()
-        ids_destinatarios.extend([u.id_persona for u in admins])
-
         if ids_destinatarios:
-            return self._crear_alerta_base(tipo_alerta, mensaje, id_incidente, ids_destinatarios)
+            return self._crear_alerta_base(
+                tipo_alerta, mensaje, id_incidente, ids_destinatarios
+            )
         return None
 
     def notificar_rechazo_estacion(
@@ -229,43 +218,12 @@ class AlertasService:
 
         mensaje = (
             f"⚠️ APOYO REQUERIDO: La {nombre_rechaza} rechazó el Incidente "
-            f"#{id_incidente} por: '{motivo}'. Ubicación: "
-            f"{self._ubicacion_incidente(incidente)}. "
+            f"#{id_incidente} por: '{motivo}'. Ubicación: {incidente.ubicacion}. "
             "Se solicita apoyo de otra estación."
         )
 
         return self._crear_alerta_base(
             "ALERTA ROJA - EVACUACIÓN", mensaje, id_incidente, ids_destinatarios
-        )
-
-    def notificar_asignacion_estacion(self, id_incidente: int, id_estacion: int):
-        """Avisa al operador de la estación designada que debe atender el incidente."""
-        incidente = Incidente.query.get(id_incidente)
-        if not incidente:
-            return None
-
-        fila = db.session.execute(
-            text(
-                "SELECT id_operador FROM estaciones "
-                "WHERE id_estacion = :id_est AND estado = 'ACTIVA'"
-            ),
-            {"id_est": id_estacion},
-        ).fetchone()
-        if not fila or not fila[0]:
-            return None
-
-        estacion = db.session.get(Estacion, id_estacion)
-        nombre_estacion = (
-            estacion.nombre if estacion else f"Estación #{id_estacion}"
-        )
-        mensaje = (
-            f"🚒 ASIGNACIÓN DIRECTA: La central designó la {nombre_estacion} "
-            f"para el Incidente #{id_incidente}. Ubicación: "
-            f"{self._ubicacion_incidente(incidente)}. "
-            "Confirma la atención o rechaza indicando los recursos faltantes."
-        )
-        return self._crear_alerta_base(
-            "ALERTA ROJA - EVACUACIÓN", mensaje, id_incidente, [fila[0]]
         )
 
     def notificar_registro_ciudadano(self, incidente: Incidente):
@@ -283,8 +241,7 @@ class AlertasService:
 
             if resultado and resultado[0]:
                 mensaje = (
-                    f"✅ REPORTE REGISTRADO: Tu aviso en "
-                    f"{self._ubicacion_incidente(incidente)} "
+                    f"✅ REPORTE REGISTRADO: Tu aviso en {incidente.ubicacion} "
                     f"ha sido recibido. Código: #{incidente.id_incidente}."
                 )
                 return self._crear_alerta_base(
@@ -314,27 +271,17 @@ class AlertasService:
         )
 
     def notificar_cambio_estado(self, incidente: Incidente):
-        """RF-08: Notifica al ciudadano y al admin sobre el cambio de estado."""
+        """RF-08: Notifica al ciudadano sobre el cambio de estado."""
         if not incidente.id_aviso:
             return None
 
         try:
-            # VALIDACIÓN ANTI-DUPLICADOS: Evita crear otra alerta si ya se creó una en los últimos 5 min
-            if incidente.estado in ["CONTROLADO", "EXTINGUIDO", "CERRADO"]:
-                from datetime import timedelta
-                hace_5_min = datetime.now(timezone.utc) - timedelta(minutes=5)
-                alerta_existente = Alerta.query.filter(
-                    Alerta.id_incidente == incidente.id_incidente,
-                    Alerta.fecha_hora >= hace_5_min,
-                    Alerta.tipo.has(nombre="ALERTA VERDE - CONTROLADO") # Verifica el tipo
-                ).first()
-                
-                if alerta_existente:
-                    print("⚠️ Omitiendo alerta verde duplicada.")
-                    return None
-
-            query = text("SELECT id_ciudadano FROM avisos_incendio WHERE id_aviso = :id_aviso")
-            resultado = db.session.execute(query, {"id_aviso": incidente.id_aviso}).fetchone()
+            query = text(
+                "SELECT id_ciudadano FROM avisos_incendio WHERE id_aviso = :id_aviso"
+            )
+            resultado = db.session.execute(
+                query, {"id_aviso": incidente.id_aviso}
+            ).fetchone()
 
             if resultado and resultado[0]:
                 ids_destinatarios = [resultado[0]]
@@ -346,12 +293,19 @@ class AlertasService:
                 if incidente.estado in ["CONTROLADO", "EXTINGUIDO", "CERRADO"]:
                     tipo_alerta = "ALERTA VERDE - CONTROLADO"
                     tipo = self._obtener_tipo_alerta(tipo_alerta)
-                    mensaje = tipo.plantilla_mensaje.replace("{zona}", self._ubicacion_incidente(incidente))
+                    mensaje = tipo.plantilla_mensaje.replace(
+                        "{zona}", str(incidente.ubicacion)
+                    )
                 else:
                     tipo_alerta = "ALERTA AMARILLA - PREVENCIÓN"
-                    mensaje = f"El incidente en {self._ubicacion_incidente(incidente)} ha cambiado su estado a: {incidente.estado}."
+                    mensaje = (
+                        f"El incidente en {incidente.ubicacion} ha cambiado "
+                        f"su estado a: {incidente.estado}."
+                    )
 
-                return self._crear_alerta_base(tipo_alerta, mensaje, incidente.id_incidente, ids_destinatarios)
+                return self._crear_alerta_base(
+                    tipo_alerta, mensaje, incidente.id_incidente, [resultado[0]]
+                )
         except Exception as e:
             print(f"Error notificando cambio de estado: {e}")
 

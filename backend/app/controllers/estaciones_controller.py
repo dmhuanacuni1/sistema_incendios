@@ -2,10 +2,10 @@
 
 from flask import Response, g, jsonify, request
 
-from app.services import estaciones_service
+from app.services import estaciones_service, inventario_service
 from app.services.estaciones_service import ErrorModulo
 from app.views.recursos_view import estacion_a_dict
-from app.services.alertas_service import AlertasService
+
 
 def _datos():
     datos = request.get_json(silent=True)
@@ -31,7 +31,8 @@ def ctrlObtenerFotoEstacion(id_estacion):
     return Response(
         contenido,
         mimetype=mimetype,
-        headers={"Cache-Control": "private, max-age=300"},
+        # La foto se reemplaza desde el modal: evitar que el navegador sirva una copia vieja.
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -52,10 +53,79 @@ def ctrlCURegistrarEstacion():
     )
 
 
-def ctrlCUConsultar():
-    """CU-04: estaciones con unidades y recursos; filtro ?estado=Disponible."""
+def ctrlActualizarEstacion(id_estacion):
+    """Edita datos, foto y/o estado (baja lógica) de una estación."""
     try:
-        datos = estaciones_service.consultar(request.args.get("estado"))
+        estacion = estaciones_service.actualizar_estacion(id_estacion, _datos(), g.usuario)
+    except ErrorModulo as exc:
+        return _error(exc)
+    mensaje = (
+        "Estación dada de baja. La ficha se conserva en el sistema."
+        if estacion.estado == "DE_BAJA"
+        else "Estación actualizada correctamente"
+    )
+    respuesta = {"mensaje": mensaje, "estacion": estacion_a_dict(estacion)}
+    reasignacion = getattr(estacion, "_reasignacion_automatica", None)
+    if reasignacion:
+        respuesta["reasignacion_automatica"] = reasignacion
+    activos = getattr(estacion, "_reasignacion_activos", None)
+    if activos:
+        respuesta["reasignacion_activos"] = activos
+    return jsonify(respuesta)
+
+
+def ctrlMoverSector(id_estacion):
+    try:
+        estacion = estaciones_service.mover_sector(id_estacion, _datos(), g.usuario)
+    except ErrorModulo as exc:
+        return _error(exc)
+    return jsonify(
+        {
+            "mensaje": "Estación movida de sector y justificada",
+            "estacion": estacion_a_dict(estacion),
+        }
+    )
+
+
+def ctrlAsignarBrigadas(id_estacion):
+    """Asocia brigadas activas y libres a la estación (solo administrador)."""
+    try:
+        return jsonify(estaciones_service.asignar_brigadas(id_estacion, _datos()))
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlStockEstacion(id_estacion):
+    """Existencias agrupadas por tipo (sin exponer el listado de códigos)."""
+    try:
+        return jsonify(inventario_service.stock_por_estacion(id_estacion))
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlAjustarStockEstacion(id_estacion):
+    """Suma o resta existencias de un tipo con código automático y auditoría."""
+    try:
+        return jsonify(
+            inventario_service.ajustar_stock(
+                id_estacion, _datos(), getattr(g, "usuario", None)
+            )
+        )
+    except ErrorModulo as exc:
+        return _error(exc)
+
+
+def ctrlCUConsultar():
+    """CU-04: estaciones con unidades y recursos vigentes.
+
+    `?incluir_bajas=1` muestra también estaciones y registros inactivos.
+    """
+    try:
+        datos = estaciones_service.consultar(
+            request.args.get("estado"),
+            incluir_bajas=str(request.args.get("incluir_bajas", "")).lower()
+            in ("1", "true", "si"),
+        )
     except ErrorModulo as exc:
         return _error(exc)
     return jsonify(datos)
@@ -101,21 +171,3 @@ def ctrlListarLlamadas(id_estacion):
         return jsonify(estaciones_service.listar_llamadas(id_estacion))
     except ErrorModulo as exc:
         return _error(exc)
-
-
-def ctrlRechazarIncidente(self, id_estacion, id_incidente): # (Nombre de ejemplo)
-        # 1. Tu lógica actual que guarda el rechazo en la BD
-        # ...
-        
-        # 2. INTEGRACIÓN CON ALERTAS
-    try:
-        alertas_service = AlertasService()
-        alertas_service.notificar_rechazo_estacion(
-            id_incidente=id_incidente,
-            id_estacion_rechaza=id_estacion,
-            motivo="Falta de personal / unidades" # Este motivo debería venir del payload del frontend
-        )
-    except Exception as e:
-        print(f"Error al notificar rechazo: {e}")
-            
-    return success_response(message="Rechazo registrado y otras estaciones notificadas")

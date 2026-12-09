@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import AppLayout from "../../components/layout/AppLayout";
 import Icono from "../../components/layout/IconosVigia";
@@ -9,6 +9,40 @@ import { useAuth } from "../../hooks/useAuth";
 
 function idDe(registro) {
   return registro.id_unidad ?? registro.id_recurso ?? registro.id;
+}
+
+// Un equipo/herramienta se registra como objeto con código propio, pero en la
+// tarjeta de la estación se muestra una sola vez por tipo con su total.
+function agruparRecursos(recursos) {
+  const grupos = new Map();
+  for (const recurso of recursos) {
+    const nombre = (recurso.nombre || "").trim().toLowerCase();
+    const clave = [
+      recurso.id_catalogo ?? `libre-${nombre}`,
+      nombre,
+      recurso.estado || "",
+      recurso.dada_de_baja ? "baja" : "activa",
+    ].join("|");
+    if (!grupos.has(clave)) {
+      grupos.set(clave, {
+        clave,
+        nombre: recurso.nombre || recurso.codigo || "—",
+        cantidad: 0,
+        estado: recurso.estado,
+        tipos: new Set(),
+        tipo: "",
+        codigos: [],
+      });
+    }
+    const grupo = grupos.get(clave);
+    grupo.cantidad += Number(recurso.cantidad || 0);
+    grupo.codigos.push(recurso.codigo || recurso.identificador || idDe(recurso));
+    if (recurso.tipo_recurso && !grupo.tipos.has(recurso.tipo_recurso)) {
+      grupo.tipos.add(recurso.tipo_recurso);
+      grupo.tipo = Array.from(grupo.tipos).join(" / ");
+    }
+  }
+  return Array.from(grupos.values());
 }
 
 function UnidadFila({ unidad }) {
@@ -36,6 +70,8 @@ function TarjetaEstacion({ estacion, onAbrir, esAdmin }) {
     evento.preventDefault();
     onAbrir(estacion.id_estacion);
   }
+
+  const recursosAgrupados = agruparRecursos(estacion.recursos);
 
   return (
     <article
@@ -66,8 +102,12 @@ function TarjetaEstacion({ estacion, onAbrir, esAdmin }) {
             </div>
           </div>
           <div className="re-card-lado">
-            <span className="re-badge-disponible">
-              <i className="vg-punto" /> Disponible
+            <span
+              className={`re-badge-disponible${
+                estacion.estado === "DE_BAJA" ? " re-badge-baja" : ""
+              }`}
+            >
+              <i className="vg-punto" /> {estacion.estado === "DE_BAJA" ? "De baja" : "Disponible"}
             </span>
             <button
               type="button"
@@ -106,16 +146,30 @@ function TarjetaEstacion({ estacion, onAbrir, esAdmin }) {
           </section>
 
           <section className="re-seccion">
-            <h3><Icono nombre="capas" tamano={17} /> Recursos disponibles ({estacion.recursos.length})</h3>
-            {estacion.recursos.length > 0 ? (
+            <h3>
+              <Icono nombre="capas" tamano={17} /> Recursos disponibles ({recursosAgrupados.length}
+              {recursosAgrupados.length !== estacion.recursos.length
+                ? ` tipos · ${estacion.recursos.length} registros`
+                : ""})
+            </h3>
+            {recursosAgrupados.length > 0 ? (
               <div className="re-chips">
-                {estacion.recursos.map((recurso) => {
-                  const estado = estadoRecurso(recurso.estado);
+                {recursosAgrupados.map((grupo) => {
+                  const estado = estadoRecurso(grupo.estado);
                   return (
-                    <span className={`re-chip ${estado.clase}`} key={idDe(recurso)}>
-                      <Icono nombre={iconoRecurso(recurso.tipo_recurso)} tamano={15} />
-                      {recurso.nombre}: <strong>{recurso.cantidad}</strong>
-                      {recurso.tipo_recurso ? <small>{recurso.tipo_recurso}</small> : null}
+                    <span
+                      className={`re-chip ${estado.clase}`}
+                      key={grupo.clave}
+                      title={`Códigos: ${grupo.codigos.join(", ")}`}
+                    >
+                      <Icono nombre={iconoRecurso(grupo.tipo)} tamano={15} />
+                      {grupo.nombre}: <strong>{grupo.cantidad}</strong>
+                      {grupo.tipo ? <small>{grupo.tipo}</small> : null}
+                      {grupo.codigos.length > 1 ? (
+                        <small className="re-chip-codigos">
+                          {grupo.codigos.length} códigos
+                        </small>
+                      ) : null}
                     </span>
                   );
                 })}
@@ -143,26 +197,34 @@ export default function RecursosEstacionesPage() {
     cargarEstaciones,
   } = useVigia();
 
+  const [mostrarBajas, setMostrarBajas] = useState(false);
+
   const filtradas = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-    if (!texto) return estaciones;
-    return estaciones.filter((estacion) =>
+    const visibles = mostrarBajas
+      ? estaciones
+      : estaciones.filter((estacion) => (estacion.estado || "ACTIVA") === "ACTIVA");
+    if (!texto) return visibles;
+    return visibles.filter((estacion) =>
       [
         estacion.nombre,
         estacion.direccion,
         estacion.telefono,
-        ...estacion.unidades.flatMap((u) => [u.codigo, u.tipo]),
-        ...estacion.recursos.flatMap((r) => [r.nombre, r.tipo_recurso]),
+        estacion.responsable,
+        ...(estacion.telefonos || []),
+        ...estacion.unidades.flatMap((u) => [u.codigo, u.tipo, u.descripcion]),
+        ...estacion.recursos.flatMap((r) => [r.nombre, r.tipo_recurso, r.descripcion]),
       ]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase()
         .includes(texto)
     );
-  }, [estaciones, busqueda]);
+  }, [estaciones, busqueda, mostrarBajas]);
 
   const kpis = useMemo(
     () => ({
-      estaciones: estaciones.length,
+      estaciones: estaciones.filter((e) => (e.estado || "ACTIVA") === "ACTIVA").length,
       unidades: estaciones.reduce((total, e) => total + e.unidades.length, 0),
       enBase: estaciones.reduce(
         (total, e) => total + e.unidades.filter((u) => u.estado === "DISPONIBLE").length,
@@ -218,11 +280,30 @@ export default function RecursosEstacionesPage() {
                 : `${estaciones.length} bases operativas en el sistema`}
             </p>
           </div>
-          {busqueda && (
-            <button type="button" className="vg-boton-secundario" onClick={() => setBusqueda("")}>
-              Limpiar filtro
+          <div className="re-listado-acciones">
+            <button
+              type="button"
+              className="vg-boton-secundario"
+              onClick={() => setMostrarBajas((valor) => !valor)}
+              aria-pressed={mostrarBajas}
+            >
+              {mostrarBajas ? "Ocultar bajas" : "Ver estaciones de baja"}
             </button>
-          )}
+            {busqueda && (
+              <button type="button" className="vg-boton-secundario" onClick={() => setBusqueda("")}>
+                Limpiar filtro
+              </button>
+            )}
+            <button
+              type="button"
+              className="vg-boton-secundario"
+              onClick={cargarEstaciones}
+              disabled={cargandoEstaciones}
+              title="Volver a consultar la base de datos"
+            >
+              Actualizar lista
+            </button>
+          </div>
         </div>
 
         {cargandoEstaciones ? (
