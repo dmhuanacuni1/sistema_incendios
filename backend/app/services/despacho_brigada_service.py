@@ -221,7 +221,7 @@ class DespachoBrigadaService:
 
         db.session.commit()
         return asignacion
-
+    
     def cambiar_estado_asignacion(
         self, id_incidente: int, id_brigada: int, nuevo_estado: str
     ) -> IncidenteBrigada:

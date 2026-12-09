@@ -116,33 +116,6 @@ class IncidentesController:
             message="Estado del incidente actualizado",
         )
 
-    def rechazar_incidente(self, id_incidente: int):
-        from sqlalchemy import text
-        from app.config.database import db
-        
-        payload = request.get_json(silent=True) or {}
-        motivo = payload.get("motivo", "No hay brigadas disponibles en la estación")
-        usuario = getattr(g, "usuario", None)
-        
-        # Buscar a qué estación pertenece este operador
-        query = text("SELECT id_estacion FROM estaciones WHERE id_operador = :id_op")
-        res = db.session.execute(query, {"id_op": usuario.id_persona}).fetchone()
-        
-        if res and res[0]:
-            id_estacion = res[0]
-            self._alertas.notificar_rechazo_estacion(id_incidente, id_estacion, motivo)
-            
-        return success_response(message="Incidente rechazado. Se ha notificado a la central.")
-
-    def asignar_estacion(self, id_incidente: int):
-        payload = request.get_json(silent=True) or {}
-        id_estacion = require_non_empty_str(payload, "id_estacion")
-        
-        self._alertas.notificar_asignacion_estacion(id_incidente, int(id_estacion))
-        
-        return success_response(message="Estación asignada al incidente y notificada correctamente.")
-    
-
     def actualizar(self, id_incidente: int):
         payload = request.get_json(silent=True) or {}
         incidente = self._incidentes.actualizar_incidente(id_incidente, payload)
@@ -437,6 +410,3 @@ class IncidentesController:
             data=serialize_evaluacion_dano(evaluacion),
             message="Evaluación de daños actualizada",
         )
-
-
-    

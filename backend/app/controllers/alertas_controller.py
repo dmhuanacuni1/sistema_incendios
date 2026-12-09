@@ -1,11 +1,43 @@
 from flask import g, jsonify, request
 
+from app.config.database import db
 from app.models.alertas import Alerta, AlertaDestinatario
+from app.models.zona_riesgo import ZonaRiesgo
 from app.services import flujo_alertas_service
 from app.services.alertas_service import AlertasService
 from app.services.estaciones_service import ErrorModulo
+from app.utils.geo_utils import extract_coordinates, strip_coordinates_label
 from app.views.response_view import success_response
 from app.middleware.error_handler import ValidationError
+
+
+def _ubicacion_alerta(alerta):
+    """Ubicación legible de una alerta usando incidente, zona y coordenadas."""
+    incidente = alerta.incidente
+    bruto = (getattr(incidente, "ubicacion", None) or "") if incidente else ""
+    base = strip_coordinates_label(bruto).strip() if bruto else ""
+    
+    if base.lower().startswith("coord:") or "no registrada" in base.lower():
+        base = ""
+
+    zona = None
+    if incidente is not None and incidente.id_zona:
+        zona = db.session.get(ZonaRiesgo, incidente.id_zona)
+        
+    if not base and zona is not None and zona.nombre:
+        base = f"Sector {zona.nombre}"
+
+    coords = extract_coordinates(bruto) if bruto else None
+    if coords is None:
+        coords = extract_coordinates(getattr(alerta, "mensaje", None) or "")
+        
+    if coords is not None:
+        ref = f"Coord: {coords['lat']:.4f}, {coords['lng']:.4f}"
+        if base and ref not in base:
+            return f"{base} ({ref})"
+        return ref if not base else base
+        
+    return base or "Ubicación no registrada"
 
 
 class AlertasController:
@@ -42,20 +74,25 @@ class AlertasController:
         return success_response(message="Recepción confirmada correctamente")
 
     def historial(self):
-        """Historial de alertas dirigidas al usuario autenticado."""
         usuario = g.usuario
         rol_usuario = getattr(getattr(usuario, "rol", None), "nombre_rol", "")
 
         if rol_usuario not in ["ADMINISTRADOR", "OPERADOR", "BOMBERO"]:
             raise ValidationError("No tiene permisos para ver el historial de alertas.")
 
-        query = (
-            Alerta.query
-            .join(AlertaDestinatario)
-            .filter(
-                AlertaDestinatario.id_persona == usuario.id_persona,
-                ~Alerta.mensaje.like("✅ REPORTE REGISTRADO%"),
+        # El ADMINISTRADOR ve TODAS las alertas. Los demás, solo las que les llegaron.
+        if rol_usuario == "ADMINISTRADOR":
+            query = Alerta.query.filter(~Alerta.mensaje.like("✅ REPORTE REGISTRADO%"))
+        else:
+            query = (
+                Alerta.query
+                .join(AlertaDestinatario)
+                .filter(
+                    AlertaDestinatario.id_persona == usuario.id_persona,
+                    ~Alerta.mensaje.like("✅ REPORTE REGISTRADO%"),
+                )
             )
+        # ... resto del código
 
         alertas = query.order_by(Alerta.fecha_hora.desc()).limit(100).all()
 

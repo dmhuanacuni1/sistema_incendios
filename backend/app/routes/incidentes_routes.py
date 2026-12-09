@@ -59,14 +59,14 @@ incidentes_bp.patch("/<int:id_incidente>")(
 incidentes_bp.patch("/<int:id_incidente>/estado")(
     _roles_si_activo(*ROLES_COMANDO)(_controller.cambiar_estado)
 )
-incidentes_bp.patch("/<int:id_incidente>/rechazar")(
-    _roles_si_activo(*ROLES_COMANDO)(_controller.rechazar_incidente)
+incidentes_bp.patch("/<int:id_incidente>/cerrar")(
+    _roles_si_activo(*ROLES_COMANDO)(_controller.cerrar)
 )
 incidentes_bp.post("/<int:id_incidente>/asignar-estacion")(
     _roles_si_activo(*ROLES_COMANDO)(_controller.asignar_estacion)
 )
-incidentes_bp.patch("/<int:id_incidente>/cerrar")(
-    _roles_si_activo(*ROLES_COMANDO)(_controller.cerrar)
+incidentes_bp.patch("/<int:id_incidente>/rechazar")(
+    _roles_si_activo(*ROLES_COMANDO)(_controller.rechazar_incidente)
 )
 
 # Brigadas asignadas
