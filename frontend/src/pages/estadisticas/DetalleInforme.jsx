@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import VisorInforme from "./VisorInforme";
 import IndicadoresEstadisticas from "./IndicadoresEstadisticas";
 import GraficosEstadisticas from "./GraficosEstadisticas";
+import EstadisticasOperativas from "./EstadisticasOperativas";
 
 import {
   obtenerDetalleInforme,
@@ -573,6 +574,8 @@ export default function DetalleInforme({
                 <GraficosEstadisticas
                   datos={datosOriginales}
                 />
+
+                <EstadisticasOperativas datos={datosOriginales} />
 
               </div>
 

@@ -14,10 +14,12 @@ import {
 
 import IndicadoresEstadisticas from "./IndicadoresEstadisticas";
 import GraficosEstadisticas from "./GraficosEstadisticas";
+import EstadisticasOperativas from "./EstadisticasOperativas";
 
 
 const FORMULARIO_INICIAL = {
   tipo_reporte: "GENERAL",
+  formato_exportacion: "PDF",
   fecha_inicio: "",
   fecha_fin: "",
   id_zona: "",
@@ -203,8 +205,9 @@ export default function GenerarInforme() {
         `${estadisticas.total_incidentes} incidente(s) ` +
         `en la consulta preliminar.\n\n` +
         "El informe se almacenará en el historial.\n\n" +
-        "Podrás visualizarlo y exportarlo posteriormente " +
-        "en PDF o Excel.\n\n" +
+        (formulario.formato_exportacion === "NINGUNO"
+          ? "Podrás exportarlo posteriormente en PDF o Excel.\n\n"
+          : `Se descargará automáticamente en ${formulario.formato_exportacion === "EXCEL" ? "Excel" : "PDF"}.\n\n`) +
         "¿Deseas continuar?"
       );
 
@@ -234,6 +237,7 @@ export default function GenerarInforme() {
       solicitud = {
         idSolicitud: crearIdSolicitud(),
         datos,
+        formato: formulario.formato_exportacion,
       };
 
       // Conservar la solicitud hasta confirmar el resultado
@@ -255,6 +259,25 @@ export default function GenerarInforme() {
     solicitudPendiente.current = null;
 
     setHaySolicitudPendiente(false);
+
+    // Exportar el informe confirmado sin crear otro registro.
+    const formato = solicitud.formato;
+    if (formato && formato !== "NINGUNO") {
+      setDescargando(formato);
+      try {
+        if (!resultado.formatos_exportacion?.includes(formato)) {
+          throw new Error("Formato no disponible");
+        }
+        await exportarInforme(resultado.id_reporte, formato);
+      } catch {
+        setErrorExportacion(
+          `El informe fue registrado, pero no se pudo descargar en ${formato}. ` +
+          "Usa los botones de exportación para reintentar sin generar otro informe."
+        );
+      } finally {
+        setDescargando("");
+      }
+    }
 
   } catch (err) {
 
@@ -366,6 +389,21 @@ export default function GenerarInforme() {
           </label>
 
 
+          {/* Formato de exportación */}
+          <label className="est-campo">
+            <span>Formato de exportación</span>
+            <select
+              name="formato_exportacion"
+              value={formulario.formato_exportacion}
+              onChange={cambiarCampo}
+              disabled={generando || !!descargando || haySolicitudPendiente}
+            >
+              <option value="PDF">PDF</option>
+              <option value="EXCEL">Excel</option>
+              <option value="NINGUNO">Sin descarga automática</option>
+            </select>
+          </label>
+
           {/* Fecha inicial */}
 
           <label className="est-campo">
@@ -421,6 +459,7 @@ export default function GenerarInforme() {
               disabled={
                 generando ||
                 !!descargando ||
+                haySolicitudPendiente ||
                 cargandoZonas ||
                 !!errorZonas
               }
@@ -490,9 +529,9 @@ export default function GenerarInforme() {
 
         <p className="est-aviso">
 
-          El informe generado se almacenará automáticamente
-          en el historial. Podrás visualizar su contenido
-          y exportarlo opcionalmente en PDF o Excel.
+          {formulario.formato_exportacion === "NINGUNO"
+            ? "El informe se almacenará en el historial y podrás exportarlo posteriormente en PDF o Excel."
+            : `El informe se almacenará en el historial y se descargará automáticamente en ${formulario.formato_exportacion === "EXCEL" ? "Excel" : "PDF"}.`}
 
         </p>
 
@@ -556,11 +595,15 @@ export default function GenerarInforme() {
   }
 >
 
-  {generando
-    ? "Procesando informe..."
-    : haySolicitudPendiente
-      ? "Reintentar solicitud"
-      : "Generar informe"}
+  {descargando && generando
+    ? `Exportando ${descargando === "EXCEL" ? "Excel" : "PDF"}...`
+    : generando
+      ? "Procesando informe..."
+      : haySolicitudPendiente
+        ? "Reintentar solicitud"
+        : formulario.formato_exportacion === "NINGUNO"
+          ? "Generar informe"
+          : `Generar ${formulario.formato_exportacion === "EXCEL" ? "Excel" : "PDF"}`}
 
 </button>
 
@@ -655,6 +698,8 @@ export default function GenerarInforme() {
               <GraficosEstadisticas
                 datos={informe.contenido.datos}
               />
+
+                <EstadisticasOperativas datos={informe.contenido.datos} />
 
             </>
 
