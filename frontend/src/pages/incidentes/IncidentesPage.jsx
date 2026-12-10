@@ -434,7 +434,23 @@ export function IncidentesPage() {
     nivel_urgencia,
     pickedPoint: punto,
   }) {
-    const coords = punto || { lat: -17.314, lng: -66.181 };
+    let coords = punto;
+    if (!coords) {
+      if (!navigator.geolocation) {
+        throw new Error('No se pudo obtener tu ubicación actual. Marca el punto en el mapa.');
+      }
+      coords = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) =>
+            resolve({
+              lat: Number(pos.coords.latitude.toFixed(4)),
+              lng: Number(pos.coords.longitude.toFixed(4)),
+            }),
+          () => reject(new Error('No se pudo obtener tu ubicación actual. Activa el GPS o marca el punto en el mapa.')),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
     await handleCrearAviso({
       ubicacion: refUbicacion,
       descripcion,
@@ -626,12 +642,26 @@ export function IncidentesPage() {
     e.preventDefault();
     if (!ubicacion.trim() && !pickedPoint) return;
     await run(async () => {
+      let coords = pickedPoint;
+      if (!coords && navigator.geolocation) {
+        coords = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) =>
+              resolve({
+                lat: Number(pos.coords.latitude.toFixed(4)),
+                lng: Number(pos.coords.longitude.toFixed(4)),
+              }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+          );
+        });
+      }
       const res = await incidentesService.crear({
         ...(ubicacion.trim() ? { ubicacion: ubicacion.trim() } : {}),
         gravedad,
         id_zona: idZona ? Number(idZona) : null,
         id_operador: idOperador ? Number(idOperador) : null,
-        ...(pickedPoint ? { lat: pickedPoint.lat, lng: pickedPoint.lng } : {}),
+        ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       });
       setUbicacion('');
       setIdZona('');

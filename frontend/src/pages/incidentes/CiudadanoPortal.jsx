@@ -192,12 +192,14 @@ export function CiudadanoPortal({
       );
       onGpsCaptured?.(coords);
     } catch {
-      coords = { lat: -17.314, lng: -66.181 };
       setGpsFallback(true);
       setGpsNotice(
-        'No pudimos obtener tu ubicación exacta; se envió una ubicación aproximada.'
+        'No pudimos obtener tu ubicación actual. Marca tu ubicación en el mapa con "Otra ubicación" e intenta nuevamente.'
       );
-      onGpsCaptured?.(coords);
+      setMostrarMapa(true);
+      setOtraUbicacionAbierta(true);
+      setGpsBusy(false);
+      return;
     }
 
     try {
